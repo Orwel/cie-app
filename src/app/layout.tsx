@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import type { Viewport } from "next";
+import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import GoogleAnalytics from "./components/GoogleAnalytics";
 
@@ -8,10 +9,23 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
+const grotesk = Space_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-grotesk",
+});
+
+export const viewport: Viewport = {
+  themeColor: "#0e0f13",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL('https://cielocanto.com'),
   title: "Cielocanto | Apartaestudios en Bogotá",
-  description: "Apartaestudios en Bogotá, sector de Chapinero. Reserva de lavadoras disponible.",
+  description: "Lofts en Chapinero, Bogotá, a pasos de la Zona T. Reserva de lavadoras y checklist de limpieza.",
+  manifest: "/manifest.webmanifest",
   icons: [
     {
       rel: 'icon',
@@ -65,7 +79,7 @@ export default function RootLayout({
         <link rel="icon" type="image/svg+xml" href="/Cielocanto-favicon.svg" />
         <link rel="shortcut icon" type="image/svg+xml" href="/Cielocanto-favicon.svg" />
       </head>
-      <body className={`${inter.variable} font-sans antialiased bg-black text-white`}>
+      <body className={`${inter.variable} ${grotesk.variable} font-sans antialiased bg-noche text-crema`}>
         {children}
       </body>
     </html>

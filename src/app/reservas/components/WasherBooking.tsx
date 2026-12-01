@@ -1,0 +1,350 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { addDays, format, isSameDay, startOfDay } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { CheckCircle2, ChevronDown, Loader2 } from 'lucide-react';
+import { supabase, type Reserva } from '@/lib/supabase';
+import { LAVADORA_MIN_HORAS, LAVADORA_PASOS, LAVADORA_PRECIO } from '@/data/lavadora';
+
+const HORAS = Array.from({ length: 18 }, (_, i) => i + 6); // 6:00 a 23:00
+const DIAS = 14;
+
+const horaNum = (h: string) => parseInt(h.slice(0, 2), 10);
+const etiquetaHora = (h: number) => {
+  const sufijo = h < 12 || h === 24 ? 'a. m.' : 'p. m.';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${sufijo}`;
+};
+const precio = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(
+  LAVADORA_PRECIO
+);
+
+export default function WasherBooking() {
+  const hoy = useMemo(() => startOfDay(new Date()), []);
+  const dias = useMemo(() => Array.from({ length: DIAS }, (_, i) => addDays(hoy, i)), [hoy]);
+  const [dia, setDia] = useState(hoy);
+  const [reservas, setReservas] = useState<Reserva[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [inicio, setInicio] = useState<number | null>(null);
+  const [fin, setFin] = useState<number | null>(null); // hora exclusiva
+  const [aviso, setAviso] = useState('');
+  const [ok, setOk] = useState(false);
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    const { data, error } = await supabase
+      .from('reservas')
+      .select('*')
+      .gte('fecha', format(hoy, 'yyyy-MM-dd'))
+      .lte('fecha', format(addDays(hoy, DIAS), 'yyyy-MM-dd'))
+      .eq('lavadora', 'blanca')
+      .in('estado', ['pendiente', 'confirmada']);
+    if (!error && data) setReservas(data as Reserva[]);
+    setCargando(false);
+  }, [hoy]);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar]);
+
+  const delDia = useMemo(
+    () => reservas.filter((r) => r.fecha === format(dia, 'yyyy-MM-dd')),
+    [reservas, dia]
+  );
+
+  const ocupadaPor = (h: number) => delDia.find((r) => horaNum(r.hora_inicio) <= h && h < horaNum(r.hora_fin));
+  const pasada = (h: number) => isSameDay(dia, new Date()) && h <= new Date().getHours();
+  const ocupacionDia = (d: Date) => {
+    const f = format(d, 'yyyy-MM-dd');
+    const horas = reservas
+      .filter((r) => r.fecha === f)
+      .reduce((acc, r) => acc + (horaNum(r.hora_fin) - horaNum(r.hora_inicio)), 0);
+    return Math.min(1, horas / HORAS.length);
+  };
+
+  const cambiarDia = (d: Date) => {
+    setDia(d);
+    setInicio(null);
+    setFin(null);
+    setAviso('');
+  };
+
+  const tocarHora = (h: number) => {
+    setAviso('');
+    if (ocupadaPor(h) || pasada(h)) return;
+    if (inicio === null || fin !== null || h < inicio) {
+      setInicio(h);
+      setFin(null);
+      return;
+    }
+    const nuevoFin = h + 1;
+    if (nuevoFin - inicio < LAVADORA_MIN_HORAS) {
+      setAviso(`El mínimo es ${LAVADORA_MIN_HORAS} horas. Elige una hora final más tarde.`);
+      return;
+    }
+    for (let x = inicio; x < nuevoFin; x++) {
+      if (ocupadaPor(x)) {
+        setAviso('Hay otra reserva en medio. Elige un rango libre.');
+        return;
+      }
+    }
+    setFin(nuevoFin);
+  };
+
+  const enRango = (h: number) => inicio !== null && (fin === null ? h === inicio : h >= inicio && h < fin);
+
+  if (ok) {
+    return (
+      <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-20 text-center">
+        <CheckCircle2 size={64} className="text-verde" aria-hidden />
+        <h1 className="font-display text-3xl font-semibold">¡Reserva enviada!</h1>
+        <p className="text-gris">
+          {format(dia, "EEEE d 'de' MMMM", { locale: es })}, de {etiquetaHora(inicio!)} a {etiquetaHora(fin!)}.
+        </p>
+        <button
+          type="button"
+          className="btn-ambar w-full"
+          onClick={() => {
+            setOk(false);
+            setInicio(null);
+            setFin(null);
+            cargar();
+          }}
+        >
+          Hacer otra reserva
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:py-10">
+      <section className="flex min-w-0 flex-col gap-4">
+        <div>
+          <p className="label">TORRE LAVADORA + SECADORA BLANCA</p>
+          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Reserva tu turno</h1>
+          <p className="mt-2 text-sm text-gris">
+            Toca la hora de inicio y luego la hora final. Mínimo {LAVADORA_MIN_HORAS} horas · {precio} por uso. La
+            lavadora gris está fuera de servicio.
+          </p>
+        </div>
+
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Días">
+          {dias.map((d) => {
+            const activo = isSameDay(d, dia);
+            const ocup = ocupacionDia(d);
+            return (
+              <button
+                key={d.toISOString()}
+                type="button"
+                role="tab"
+                aria-selected={activo}
+                onClick={() => cambiarDia(d)}
+                className={`flex min-w-[60px] flex-col items-center gap-1 rounded-2xl border px-2 py-2.5 ${
+                  activo ? 'border-ambar bg-ambar text-[#1a1206]' : 'border-white/[0.08] text-crema hover:bg-white/5'
+                }`}
+              >
+                <span className={`text-[11px] ${activo ? '' : 'text-gris'}`}>
+                  {isSameDay(d, hoy) ? 'hoy' : format(d, 'EEE', { locale: es })}
+                </span>
+                <span className="font-display text-lg font-semibold">{format(d, 'd')}</span>
+                <span className={`h-1 w-8 overflow-hidden rounded-full ${activo ? 'bg-black/20' : 'bg-white/10'}`}>
+                  <span
+                    className={`block h-1 ${activo ? 'bg-[#1a1206]' : 'bg-gris'}`}
+                    style={{ width: `${ocup * 100}%` }}
+                  />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-1.5" aria-busy={cargando}>
+          {HORAS.map((h) => {
+            const r = ocupadaPor(h);
+            const sel = enRango(h);
+            const off = pasada(h);
+            return (
+              <div key={h} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
+                <span className="text-xs text-gris">{etiquetaHora(h)}</span>
+                <button
+                  type="button"
+                  onClick={() => tocarHora(h)}
+                  disabled={!!r || off}
+                  className={`flex min-h-[44px] items-center rounded-xl px-4 text-left text-sm transition ${
+                    sel
+                      ? 'bg-ambar/20 text-ambar-claro shadow-[inset_3px_0_0_#f2a541]'
+                      : r
+                        ? 'bg-white/[0.07] text-[#cfcac2]'
+                        : off
+                          ? 'text-gris/40'
+                          : 'border border-dashed border-white/[0.14] text-gris hover:border-ambar/60 hover:text-crema'
+                  }`}
+                >
+                  {sel
+                    ? h === inicio
+                      ? 'Tu reserva · inicio'
+                      : 'Tu reserva'
+                    : r
+                      ? 'Ocupado'
+                      : off
+                        ? 'Ya pasó'
+                        : 'Libre'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:self-start">
+        <Formulario
+          dia={dia}
+          inicio={inicio}
+          fin={fin}
+          aviso={aviso}
+          onOk={() => setOk(true)}
+        />
+        <details className="glass p-4">
+          <summary className="flex cursor-pointer items-center justify-between font-display font-semibold">
+            Cómo usar la lavadora-secadora <ChevronDown size={18} aria-hidden />
+          </summary>
+          <p className="label mt-4">LAVADO · ABAJO</p>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-[#cfcac2]">
+            {LAVADORA_PASOS.lavado.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ol>
+          <p className="label mt-4">SECADO · ARRIBA</p>
+          <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-[#cfcac2]">
+            {LAVADORA_PASOS.secado.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ol>
+        </details>
+      </aside>
+    </div>
+  );
+}
+
+function Formulario({
+  dia,
+  inicio,
+  fin,
+  aviso,
+  onOk,
+}: {
+  dia: Date;
+  inicio: number | null;
+  fin: number | null;
+  aviso: string;
+  onOk: () => void;
+}) {
+  const [nombre, setNombre] = useState('');
+  const [telefono, setTelefono] = useState('');
+  const [pago, setPago] = useState<'efectivo' | 'nequi' | ''>('');
+  const [acepto, setAcepto] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState('');
+
+  const listo = inicio !== null && fin !== null;
+  const puede = listo && nombre.trim() && telefono.trim() && pago && acepto && !enviando;
+
+  const enviar = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!puede || inicio === null || fin === null) return;
+    setEnviando(true);
+    setError('');
+    const { error: err } = await supabase.from('reservas').insert({
+      fecha: format(dia, 'yyyy-MM-dd'),
+      hora_inicio: `${String(inicio).padStart(2, '0')}:00`,
+      hora_fin: `${String(fin).padStart(2, '0')}:00`,
+      lavadora: 'blanca',
+      nombre_huésped: nombre.trim(),
+      telefono: telefono.trim(),
+      metodo_pago: pago,
+      estado: 'pendiente',
+      pago_realizado: false,
+    });
+    setEnviando(false);
+    if (err) setError(err.message);
+    else onOk();
+  };
+
+  return (
+    <form id="reserva" onSubmit={enviar} className="glass flex flex-col gap-4 bg-noche-2 p-5">
+      <p className="label">TU RESERVA</p>
+      <p className="-mt-2 font-display text-2xl font-semibold leading-tight">
+        {listo
+          ? `${format(dia, 'EEE d MMM', { locale: es })} · ${etiquetaHora(inicio!)} a ${etiquetaHora(fin!)}`
+          : inicio !== null
+            ? `Desde ${etiquetaHora(inicio)}… elige la hora final`
+            : 'Elige un horario'}
+      </p>
+      {aviso && (
+        <p className="text-sm text-ambar-claro" role="alert">
+          {aviso}
+        </p>
+      )}
+      <label className="flex flex-col gap-1.5">
+        <span className="label">Nombre</span>
+        <input className="input" value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" />
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className="label">Teléfono</span>
+        <input
+          className="input"
+          type="tel"
+          value={telefono}
+          onChange={(e) => setTelefono(e.target.value)}
+          autoComplete="tel"
+          placeholder="300 123 4567"
+        />
+      </label>
+      <fieldset className="grid grid-cols-2 gap-2">
+        <legend className="label mb-1.5">Método de pago</legend>
+        {(
+          [
+            ['efectivo', 'Efectivo', ''],
+            ['nequi', 'Nequi', '311 346 3082'],
+          ] as const
+        ).map(([v, t, sub]) => (
+          <label
+            key={v}
+            className={`flex cursor-pointer flex-col rounded-xl border p-3 text-sm ${
+              pago === v ? 'border-ambar bg-ambar/10' : 'border-white/[0.12]'
+            }`}
+          >
+            <input type="radio" name="pago" className="sr-only" checked={pago === v} onChange={() => setPago(v)} />
+            <strong>{t}</strong>
+            {sub && <span className="text-xs text-gris">{sub}</span>}
+          </label>
+        ))}
+      </fieldset>
+      <div className="glass flex items-center justify-between px-4 py-3">
+        <span>Costo por uso</span>
+        <strong className="font-display text-xl text-ambar">{precio}</strong>
+      </div>
+      <label className="flex items-start gap-2 text-xs leading-relaxed text-gris">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[#f2a541]"
+          checked={acepto}
+          onChange={(e) => setAcepto(e.target.checked)}
+        />
+        Acepto: el pago no incluye detergente, debo recoger mi ropa a tiempo y soy responsable del uso adecuado de la
+        máquina.
+      </label>
+      {error && (
+        <p className="text-sm text-red-300" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn-ambar" disabled={!puede}>
+        {enviando ? <Loader2 className="animate-spin" size={18} aria-hidden /> : null}
+        Confirmar reserva
+      </button>
+    </form>
+  );
+}

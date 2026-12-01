@@ -2,32 +2,53 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Cielocanto · "Noche ámbar" */
 :root {
-  --background: #000000;
-  --foreground: #ffffff;
+  --noche: #0e0f13;
+  --noche-2: #15171d;
+  --noche-3: #1c1e26;
+  --ambar: #f2a541;
+  --ambar-claro: #ffd9a0;
+  --crema: #f4efe6;
+  --gris: #a7a29a;
+  --verde: #3c8c6e;
+  color-scheme: dark;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #000000;
-    --foreground: #ffffff;
-  }
+html {
+  background: var(--noche);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--noche);
+  color: var(--crema);
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Utilidades personalizadas para las tarjetas de propiedades */
+@layer components {
+  .glass {
+    @apply rounded-2xl border border-white/10 bg-white/[0.05];
+  }
+  .btn {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ambar {
+    @apply btn bg-ambar text-[#1a1206] hover:bg-[#ffb85c];
+  }
+  .btn-glass {
+    @apply btn glass text-crema hover:bg-white/10;
+  }
+  .input {
+    @apply min-h-[48px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 text-[15px] text-crema placeholder:text-gris/70 focus:border-ambar focus:outline-none;
+  }
+  .label {
+    @apply text-xs font-medium text-gris;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs text-gris;
+  }
+}
+
 @layer utilities {
   .line-clamp-2 {
     display: -webkit-box;
@@ -35,265 +56,19 @@ body {
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  
   .line-clamp-3 {
     display: -webkit-box;
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-}
-
-/* Estilos para react-big-calendar */
-.rbc-calendar {
-  background-color: #111827;
-  color: white;
-}
-
-.rbc-header {
-  background-color: #1f2937;
-  border-bottom: 1px solid #374151;
-  color: white;
-  padding: 10px;
-}
-
-.rbc-today {
-  background-color: #fef3c7 !important; /* Amarillo claro para el día de hoy */
-}
-
-/* Texto del día de hoy - debe ser negro */
-.rbc-day-bg.rbc-today ~ .rbc-date-cell,
-.rbc-day-bg.rbc-today + .rbc-date-cell {
-  color: #000000 !important;
-}
-
-.rbc-day-bg.rbc-today ~ .rbc-date-cell a,
-.rbc-day-bg.rbc-today + .rbc-date-cell a {
-  color: #000000 !important;
-  font-weight: 600;
-}
-
-.rbc-off-range-bg {
-  background-color: #0f172a;
-}
-
-.rbc-date-cell {
-  color: white;
-}
-
-.rbc-day-bg {
-  border-color: #374151;
-}
-
-.rbc-toolbar {
-  background-color: #1f2937;
-  border-bottom: 1px solid #374151;
-  padding: 10px;
-  margin-bottom: 10px;
-}
-
-/* Botones de navegación - texto blanco */
-.rbc-toolbar button {
-  color: white !important;
-  background-color: #374151;
-  border: 1px solid #4b5563;
-}
-
-.rbc-toolbar button:hover {
-  background-color: #4b5563;
-  color: white !important;
-}
-
-.rbc-toolbar button.rbc-active {
-  background-color: #3b82f6;
-  border-color: #2563eb;
-  color: white !important;
-}
-
-.rbc-toolbar-label {
-  color: white !important;
-}
-
-.rbc-month-view {
-  border-color: #374151;
-}
-
-.rbc-day-slot .rbc-time-slot {
-  border-top-color: #374151;
-}
-
-.rbc-current-time-indicator {
-  background-color: #ef4444;
-}
-
-/* Día seleccionado - fondo blanco */
-.rbc-day-bg.rbc-selected {
-  background-color: #ffffff !important;
-}
-
-/* Texto del día cuando está seleccionado - debe ser negro */
-.rbc-month-row .rbc-day-bg.rbc-selected ~ .rbc-date-cell,
-.rbc-month-row .rbc-day-bg.rbc-selected + .rbc-date-cell {
-  color: #000000 !important;
-}
-
-.rbc-month-row .rbc-day-bg.rbc-selected ~ .rbc-date-cell a,
-.rbc-month-row .rbc-day-bg.rbc-selected + .rbc-date-cell a {
-  color: #000000 !important;
-}
-
-/* Asegurar que los enlaces dentro de celdas seleccionadas sean negros */
-.rbc-day-bg.rbc-selected ~ .rbc-date-cell a,
-.rbc-day-bg.rbc-selected + .rbc-date-cell a {
-  color: #000000 !important;
-}
-
-/* Estilo adicional para cuando se selecciona un día completo */
-.rbc-month-row:has(.rbc-day-bg.rbc-selected) .rbc-date-cell {
-  color: #000000 !important;
-}
-
-.rbc-month-row:has(.rbc-day-bg.rbc-selected) .rbc-date-cell a {
-  color: #000000 !important;
-}
-
-/* Responsive - Mobile */
-@media (max-width: 640px) {
-  /* Toolbar responsive - apilar botones verticalmente */
-  .rbc-toolbar {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 8px !important;
-    padding: 8px !important;
-    align-items: stretch !important;
-    width: 100% !important;
-    box-sizing: border-box !important;
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
   }
-  
-  /* Forzar que todos los elementos hijos se apilen */
-  .rbc-toolbar > * {
-    width: 100% !important;
-    max-width: 100% !important;
-    box-sizing: border-box !important;
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
-  
-  .rbc-toolbar button {
-    font-size: 12px !important;
-    padding: 8px 12px !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    display: block !important;
+  .no-scrollbar {
+    scrollbar-width: none;
   }
-  
-  /* Grupo de botones de navegación */
-  .rbc-toolbar button + button {
-    margin-top: 8px !important;
-  }
-  
-  .rbc-toolbar-label {
-    font-size: 14px !important;
-    margin: 4px 0 !important;
-    text-align: center !important;
-    width: 100% !important;
-    order: -1 !important; /* Mover el label al inicio */
-  }
-  
-  /* Estilos específicos para los grupos de botones */
-  .rbc-toolbar .rbc-btn-group {
-    display: flex !important;
-    flex-direction: column !important;
-    width: 100% !important;
-    gap: 8px !important;
-  }
-  
-  .rbc-toolbar .rbc-btn-group button {
-    width: 100% !important;
-    margin: 0 !important;
-  }
-  
-  /* Celdas del calendario MUCHO más grandes en mobile */
-  .rbc-date-cell {
-    font-size: 16px !important;
-    padding: 8px 4px !important;
-    min-height: 70px !important;
-    line-height: 1.4 !important;
-  }
-  
-  .rbc-day-bg {
-    min-height: 80px !important;
-  }
-  
-  /* Headers de días más pequeños pero legibles */
-  .rbc-header {
-    font-size: 12px !important;
-    padding: 10px 4px !important;
-    font-weight: 600 !important;
-  }
-  
-  /* Eventos en mobile - emoji + nombre truncado */
-  .rbc-event {
-    font-size: 11px !important;
-    padding: 4px 6px !important;
-    line-height: 1.4 !important;
-    min-height: 24px !important;
-    margin-bottom: 2px !important;
-  }
-  
-  .rbc-event-content {
-    font-size: 11px !important;
-    padding: 0 !important;
-    text-align: left !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    gap: 4px !important;
-  }
-  
-  /* Ajustar altura del calendario en mobile */
-  .rbc-calendar {
-    font-size: 12px !important;
-  }
-  
-  .rbc-month-view {
-    min-height: 700px !important;
-  }
-  
-  /* Asegurar que los días no se vean apeñuscados - MUCHO más espacio */
-  .rbc-month-row {
-    min-height: 90px !important;
-  }
-  
-  /* Más espacio entre filas */
-  .rbc-month-view {
-    border-spacing: 2px !important;
-  }
-  
-  /* Día de hoy en mobile - texto negro */
-  .rbc-day-bg.rbc-today ~ .rbc-date-cell,
-  .rbc-day-bg.rbc-today + .rbc-date-cell {
-    color: #000000 !important;
-  }
-  
-  .rbc-day-bg.rbc-today ~ .rbc-date-cell a,
-  .rbc-day-bg.rbc-today + .rbc-date-cell a {
-    color: #000000 !important;
-    font-weight: 700 !important;
-  }
-}
-
-/* Estilos más específicos para días seleccionados */
-.rbc-month-row .rbc-day-bg.rbc-selected {
-  background-color: #ffffff !important;
-}
-
-.rbc-month-row .rbc-day-bg.rbc-selected ~ .rbc-date-cell,
-.rbc-month-row .rbc-day-bg.rbc-selected + .rbc-date-cell {
-  color: #000000 !important;
-}
-
-.rbc-month-row .rbc-day-bg.rbc-selected ~ .rbc-date-cell a,
-.rbc-month-row .rbc-day-bg.rbc-selected + .rbc-date-cell a {
-  color: #000000 !important;
-  font-weight: 600;
 }

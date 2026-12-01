@@ -1,0 +1,36 @@
+'use client';
+
+import { PlayCircle } from 'lucide-react';
+import type { Tutorial as TutorialData } from '@/data/limpieza';
+
+export default function Tutorial({ data, compacto = false }: { data: TutorialData; compacto?: boolean }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {data.videoUrl ? (
+        <video
+          src={data.videoUrl}
+          controls
+          playsInline
+          preload="metadata"
+          className="aspect-[9/16] max-h-[420px] w-full rounded-2xl bg-black object-cover"
+        />
+      ) : (
+        <div
+          className={`flex items-center gap-3 rounded-2xl bg-[#2b2419] px-4 ${compacto ? 'py-3' : 'py-6'}`}
+          role="note"
+        >
+          <PlayCircle className="shrink-0 text-ambar" size={compacto ? 28 : 36} aria-hidden />
+          <div>
+            <p className="font-display font-semibold">{data.titulo}</p>
+            <p className="text-xs text-gris">Video en preparación · mientras tanto, sigue estos puntos</p>
+          </div>
+        </div>
+      )}
+      <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-[#cfcac2]">
+        {data.puntos.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ol>
+    </div>
+  );
+}

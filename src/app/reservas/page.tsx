@@ -1,17 +1,17 @@
+import AppShell from '@/components/shell/AppShell';
 import WhatsAppButton from '../components/WhatsAppButton';
-import Reservas from '../components/Reservas';
+import WasherBooking from './components/WasherBooking';
 
 export const metadata = {
-  title: 'Reservas | Cielocanto',
-  description: 'Sistema de reservas de lavadoras en Cielocanto',
+  title: 'Reserva de lavadora | Cielocanto',
+  description: 'Reserva tu turno en la torre lavadora y secadora de Cielocanto.',
 };
 
 export default function ReservasPage() {
   return (
-    <main className="min-h-screen bg-black">
-      <Reservas />
+    <AppShell>
+      <WasherBooking />
       <WhatsAppButton />
-    </main>
+    </AppShell>
   );
 }
-
