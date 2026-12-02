@@ -11,8 +11,9 @@ export interface ItemChecklist {
 
 export interface Tutorial {
   titulo: string;
-  /** URL del video cuando esté listo (Remotion + ElevenLabs, en preparación). */
+  /** Video tutorial vertical (public/tutoriales/<bloque>.mp4) y su miniatura. */
   videoUrl?: string;
+  poster?: string;
   puntos: string[];
 }
 
@@ -54,6 +55,8 @@ export const PASOS_LIMPIEZA: BloqueLimpieza[] = [
     ],
     tutorial: {
       titulo: 'Bienvenida a Cielocanto',
+      videoUrl: '/tutoriales/llegada.mp4',
+      poster: '/tutoriales/llegada.jpg',
       puntos: [
         'Lo primero es la ropa de cama: la lavadora y la secadora son lo que más se demora.',
         'Mientras la máquina trabaja, limpias todo el apartaestudio.',
@@ -85,6 +88,8 @@ export const PASOS_LIMPIEZA: BloqueLimpieza[] = [
     aplazable: 'No alcancé: dejé la ropa de cama que faltaba en remojo con agua y blanqueador para la próxima',
     tutorial: {
       titulo: 'Lavadora-secadora: las dos cargas',
+      videoUrl: '/tutoriales/lavanderia.mp4',
+      poster: '/tutoriales/lavanderia.jpg',
       puntos: [
         'Carga 1: plumón y cobija. Remojo de 10 a 15 min y luego a lavar (unos 30 min).',
         'Mientras tanto, en un balde: sábana, sobresábana, fundas y protectores.',
@@ -172,6 +177,12 @@ export const PASOS_LIMPIEZA: BloqueLimpieza[] = [
       { id: 'kit-cocina', texto: 'Material de limpieza para la cocina' },
       { id: 'kit-bano', texto: 'Aseo personal en el baño' },
     ],
+    tutorial: {
+      titulo: 'Dotación para el huésped',
+      videoUrl: '/tutoriales/dotacion.mp4',
+      poster: '/tutoriales/dotacion.jpg',
+      puntos: ['Botar la basura y poner bolsa nueva en la caneca', 'Papel higiénico', '2 toallas', 'Material de limpieza para la cocina', 'Aseo personal en el baño'],
+    },
   },
   {
     id: 'cierre',
@@ -196,6 +207,8 @@ export const PASOS_LIMPIEZA: BloqueLimpieza[] = [
     aviso: 'La cama SIEMPRE debe quedar tendida antes de irte.',
     tutorial: {
       titulo: 'Cómo armar la cama',
+      videoUrl: '/tutoriales/cierre.mp4',
+      poster: '/tutoriales/cierre.jpg',
       puntos: [
         'Protector de colchón',
         'Sábana',

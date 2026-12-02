@@ -210,6 +210,17 @@ export default function WasherBooking() {
           <summary className="flex cursor-pointer items-center justify-between font-display font-semibold">
             Cómo usar la lavadora-secadora <ChevronDown size={18} aria-hidden />
           </summary>
+          <video
+            className="mt-3 w-full rounded-2xl border border-white/10"
+            src="/videos/como-usar-lavadora-secadora.mp4"
+            poster="/videos/como-usar-lavadora-secadora.jpg"
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="none"
+            aria-label="Video: cómo usar la lavadora-secadora paso a paso"
+          />
           <p className="label mt-4">LAVADO · ABAJO</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-[#cfcac2]">
             {LAVADORA_PASOS.lavado.map((p) => (
