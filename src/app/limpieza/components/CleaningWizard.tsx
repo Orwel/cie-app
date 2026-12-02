@@ -14,7 +14,7 @@ import {
   Video,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { AIRBNBS, buscarAirbnb, nombreCama } from '@/data/airbnbs';
+import { UNIDADES_LIMPIEZA, buscarAirbnb, nombreCama } from '@/data/airbnbs';
 import {
   MINUTOS_LAVADORA,
   PASOS_LIMPIEZA,
@@ -559,7 +559,7 @@ function Inicio({ e, set }: { e: Estado; set: (p: Partial<Estado>) => void }) {
             required
           />
           <datalist id="airbnbs-lista">
-            {AIRBNBS.map((a) => (
+            {UNIDADES_LIMPIEZA.map((a) => (
               <option key={a.codigo} value={a.codigo} />
             ))}
           </datalist>

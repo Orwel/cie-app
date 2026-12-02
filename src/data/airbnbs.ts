@@ -25,15 +25,29 @@ export const HOST_ID = '485943252';
 
 export const AIRBNBS: Airbnb[] = [
   { codigo: '401', airbnbId: '1374832663542030937', piso: 4, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: false, destacados: ['Balcón privado', 'Limpieza 5,0'] },
-  { codigo: '402', airbnbId: '1548794166896700818', piso: 4, zona: 'Chapinero · Zona T', cama: 'dos-camas', medida: null, banos: 1, balcon: true, wifiRapido: true, destacados: ['Balcón', 'Para 3 personas', 'Wifi ultrarrápido'] },
+  { codigo: '402', airbnbId: '1548794166896700818', piso: 4, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: true, destacados: ['Balcón', 'Para 3 personas', 'Wifi ultrarrápido'] },
   { codigo: '403', airbnbId: '1374828475111138717', piso: 4, zona: 'Chapinero · Zona T', cama: 'doble', medida: 140, banos: 1, balcon: false, wifiRapido: false, destacados: ['Favorito entre huéspedes', 'Insonorizado'] },
-  { codigo: '405', airbnbId: '1808785652492010215', piso: 4, zona: 'Zona T', cama: 'doble', medida: null, banos: 1, balcon: false, wifiRapido: true, destacados: ['Nuevo', 'Tranquilo', 'Con ascensor'] },
-  { codigo: '301', airbnbId: '1420603919146297317', piso: 3, zona: 'Chapinero · Zona T', cama: 'camarote', medida: null, banos: 2, balcon: true, wifiRapido: true, destacados: ['Balcón', '2 baños', 'Wifi ultrarrápido'] },
-  { codigo: '302', airbnbId: '1548783893237171982', piso: 3, zona: 'Chapinero · Zona T', cama: 'doble', medida: null, banos: 1, balcon: true, wifiRapido: false, destacados: ['Balcón', 'Iluminado'] },
+  { codigo: '405', airbnbId: '1808785652492010215', piso: 4, zona: 'Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: false, wifiRapido: true, destacados: ['Nuevo', 'Tranquilo', 'Con ascensor'] },
+  { codigo: '301', airbnbId: '1420603919146297317', piso: 3, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 2, balcon: true, wifiRapido: true, destacados: ['Balcón', '2 baños', 'Wifi ultrarrápido'] },
+  { codigo: '302', airbnbId: '1548783893237171982', piso: 3, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: false, destacados: ['Balcón', 'Iluminado'] },
   { codigo: '303', airbnbId: '1385462085011542494', piso: 3, zona: 'Chapinero · Zona T', cama: 'doble', medida: 140, banos: 1, balcon: false, wifiRapido: false, destacados: ['Fotos fieles', 'Estadías largas'] },
-  { codigo: '304', airbnbId: '1516193940516400397', piso: 3, zona: 'Unilago · Zona T', cama: 'doble', medida: null, banos: 1, balcon: false, wifiRapido: true, destacados: ['Wifi ultrarrápido', 'Iluminado'] },
+  { codigo: '304', airbnbId: '1516193940516400397', piso: 3, zona: 'Unilago · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: false, wifiRapido: true, destacados: ['Wifi ultrarrápido', 'Iluminado'] },
   { codigo: 'Céntrico', airbnbId: '1392220537293371648', piso: null, zona: 'Chapinero · Zona T', cama: 'doble', medida: null, banos: 1, balcon: false, wifiRapido: false, destacados: ['Iluminado', 'Buen precio'] },
 ];
+
+/**
+ * Apartamentos que el equipo limpia pero que no están (o no sabemos cuál es) en la
+ * vitrina de Airbnb. Solo se usan en el checklist.
+ */
+export const UNIDADES_SOLO_LIMPIEZA: Pick<Airbnb, 'codigo' | 'cama' | 'medida' | 'balcon'>[] = [
+  { codigo: '404', cama: 'doble', medida: 140, balcon: false },
+];
+
+export type UnidadLimpieza = Pick<Airbnb, 'codigo' | 'cama' | 'medida' | 'balcon'>;
+
+export const UNIDADES_LIMPIEZA: UnidadLimpieza[] = [...AIRBNBS, ...UNIDADES_SOLO_LIMPIEZA].sort((a, b) =>
+  a.codigo.localeCompare(b.codigo)
+);
 
 export const ANFITRIONA = {
   nombre: 'María Antonia',
@@ -61,8 +75,8 @@ export function nombreCama(a: Pick<Airbnb, 'cama' | 'medida'>) {
   }
 }
 
-export function buscarAirbnb(texto: string): Airbnb | undefined {
+export function buscarAirbnb(texto: string): UnidadLimpieza | undefined {
   const t = texto.trim().toLowerCase();
   if (!t) return undefined;
-  return AIRBNBS.find((a) => t === a.codigo.toLowerCase() || t.startsWith(a.codigo.toLowerCase() + ' '));
+  return UNIDADES_LIMPIEZA.find((a) => t === a.codigo.toLowerCase() || t.startsWith(a.codigo.toLowerCase() + ' '));
 }
