@@ -7,7 +7,7 @@ export const revalidate = 21600;
 
 export const metadata = {
   title: 'Lofts en Chapinero | Cielocanto',
-  description: 'Lofts para 2 y 3 personas en Chapinero, Bogotá, a pasos de la Zona T. Reserva en Airbnb.',
+  description: 'Lofts para 2 personas en Chapinero, Bogotá, a pasos de la Zona T. Reserva en Airbnb.',
 };
 
 export default async function AirbnbsPage() {

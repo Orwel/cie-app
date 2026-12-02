@@ -11,7 +11,6 @@ const FILTROS = [
   { id: 'todos', label: 'Todos', fn: () => true },
   { id: 'balcon', label: 'Con balcón', fn: (a: AirbnbVista) => a.balcon },
   { id: 'wifi', label: 'Wifi ultrarrápido', fn: (a: AirbnbVista) => a.wifiRapido },
-  { id: 'tres', label: 'Para 3', fn: (a: AirbnbVista) => a.huespedes >= 3 },
   { id: 'top', label: '5 estrellas', fn: (a: AirbnbVista) => (a.calificacion ?? 0) >= 4.9 },
 ] as const;
 

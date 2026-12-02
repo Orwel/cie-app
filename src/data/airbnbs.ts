@@ -25,7 +25,7 @@ export const HOST_ID = '485943252';
 
 export const AIRBNBS: Airbnb[] = [
   { codigo: '401', airbnbId: '1374832663542030937', piso: 4, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: false, destacados: ['Balcón privado', 'Limpieza 5,0'] },
-  { codigo: '402', airbnbId: '1548794166896700818', piso: 4, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: true, destacados: ['Balcón', 'Para 3 personas', 'Wifi ultrarrápido'] },
+  { codigo: '402', airbnbId: '1548794166896700818', piso: 4, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: true, destacados: ['Balcón', 'Iluminado', 'Wifi ultrarrápido'] },
   { codigo: '403', airbnbId: '1374828475111138717', piso: 4, zona: 'Chapinero · Zona T', cama: 'doble', medida: 140, banos: 1, balcon: false, wifiRapido: false, destacados: ['Favorito entre huéspedes', 'Insonorizado'] },
   { codigo: '405', airbnbId: '1808785652492010215', piso: 4, zona: 'Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: false, wifiRapido: true, destacados: ['Nuevo', 'Tranquilo', 'Con ascensor'] },
   { codigo: '301', airbnbId: '1420603919146297317', piso: 3, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 2, balcon: true, wifiRapido: true, destacados: ['Balcón', '2 baños', 'Wifi ultrarrápido'] },

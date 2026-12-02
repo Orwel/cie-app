@@ -88,7 +88,8 @@ export async function getAirbnbs(): Promise<AirbnbVista[]> {
       resumen: base?.resumen ?? '',
       calificacion: base?.calificacion ?? null,
       resenas: base?.resenas ?? 0,
-      huespedes: base?.huespedes ?? 2,
+      // Todos los lofts son para máximo 2 personas, aunque Airbnb diga otra cosa.
+      huespedes: Math.min(base?.huespedes ?? 2, 2),
       fotos: base?.fotos ?? [],
       enVivo: !!vivo,
     };
