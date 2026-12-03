@@ -14,6 +14,8 @@ export interface Tutorial {
   /** Video tutorial vertical (public/tutoriales/<bloque>.mp4) y su miniatura. */
   videoUrl?: string;
   poster?: string;
+  /** Video adicional (p. ej. cómo usar la lavadora-secadora). */
+  extra?: { titulo: string; videoUrl: string; poster?: string };
   puntos: string[];
 }
 
@@ -90,6 +92,11 @@ export const PASOS_LIMPIEZA: BloqueLimpieza[] = [
       titulo: 'Lavadora-secadora: las dos cargas',
       videoUrl: '/tutoriales/lavanderia.mp4',
       poster: '/tutoriales/lavanderia.jpg',
+      extra: {
+        titulo: 'Cómo usar la lavadora-secadora (perillas y botones)',
+        videoUrl: '/videos/como-usar-lavadora-secadora.mp4',
+        poster: '/videos/como-usar-lavadora-secadora.jpg',
+      },
       puntos: [
         'Carga 1: plumón y cobija. Remojo de 10 a 15 min y luego a lavar (unos 30 min).',
         'Mientras tanto, en un balde: sábana, sobresábana, fundas y protectores.',

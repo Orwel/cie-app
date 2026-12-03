@@ -214,9 +214,7 @@ export default function WasherBooking() {
             className="mt-3 w-full rounded-2xl border border-white/10"
             src="/videos/como-usar-lavadora-secadora.mp4"
             poster="/videos/como-usar-lavadora-secadora.jpg"
-            autoPlay
-            muted
-            loop
+            controls
             playsInline
             preload="none"
             aria-label="Video: cómo usar la lavadora-secadora paso a paso"

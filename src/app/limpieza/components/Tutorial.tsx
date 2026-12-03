@@ -28,6 +28,20 @@ export default function Tutorial({ data, compacto = false }: { data: TutorialDat
           </div>
         </div>
       )}
+      {data.extra && (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-semibold text-crema">{data.extra.titulo}</p>
+          <video
+            src={data.extra.videoUrl}
+            poster={data.extra.poster}
+            controls
+            playsInline
+            preload="none"
+            className="w-full rounded-2xl border border-white/10 bg-black"
+            aria-label={`Video: ${data.extra.titulo}`}
+          />
+        </div>
+      )}
       <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-[#cfcac2]">
         {data.puntos.map((p) => (
           <li key={p}>{p}</li>
