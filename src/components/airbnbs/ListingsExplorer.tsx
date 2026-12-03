@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { ArrowUpRight, Bath, BedDouble, Building2, LayoutGrid, Star, Users, X } from 'lucide-react';
 import type { AirbnbVista } from '@/lib/airbnb-live';
-import { airbnbUrl, nombreCama } from '@/data/airbnbs';
+import { airbnbUrl, nombreCama, slugLoft } from '@/data/airbnbs';
 import { foto } from '@/lib/fotos';
 import PhotoCarousel from './PhotoCarousel';
 
@@ -260,6 +261,9 @@ export default function ListingsExplorer({
                 >
                   Reservar en Airbnb <ArrowUpRight size={18} aria-hidden />
                 </a>
+                <Link href={`/airbnbs/${slugLoft(abierto)}`} className="btn-glass text-sm">
+                  Ficha del loft y compartir
+                </Link>
               </div>
             </div>
           </div>

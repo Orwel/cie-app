@@ -57,6 +57,14 @@ export default function AppShell({ children, hideTabs = false }: { children: Rea
                 {label === 'Lavadora' ? 'Lavadoras' : label}
               </Link>
             ))}
+            <Link
+              href="/blog"
+              className={`rounded-xl px-4 py-2 text-sm transition ${
+                isActive(pathname, '/blog') ? 'bg-white/10 text-crema' : 'text-gris hover:text-crema'
+              }`}
+            >
+              Blog
+            </Link>
           </nav>
           <Link href="/reservas" className="btn-ambar hidden min-h-[40px] text-sm md:inline-flex">
             Reservar lavadora

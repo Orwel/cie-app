@@ -80,3 +80,22 @@ export function buscarAirbnb(texto: string): UnidadLimpieza | undefined {
   if (!t) return undefined;
   return UNIDADES_LIMPIEZA.find((a) => t === a.codigo.toLowerCase() || t.startsWith(a.codigo.toLowerCase() + ' '));
 }
+
+/** Ruta pública de cada loft: «401» → «401», «Céntrico» → «centrico». */
+export function slugLoft(a: Pick<Airbnb, 'codigo'>) {
+  return a.codigo
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
+}
+
+export function buscarLoftPorSlug(slug: string) {
+  return AIRBNBS.find((a) => slugLoft(a) === slug);
+}
+
+/** Quita el código que Airbnb pone al inicio del título («403: vibrante…», «402 Balcón…» → «Vibrante…», «Balcón…»). */
+export function tituloSinCodigo(a: { codigo: string; titulo: string }) {
+  const t = a.titulo.replace(new RegExp(`^${a.codigo}\s*[:·.-]?\s*`, 'i'), '').trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : a.titulo;
+}

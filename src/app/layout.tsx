@@ -3,6 +3,14 @@ import type { Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import GoogleAnalytics from "./components/GoogleAnalytics";
+import { ogPath } from "@/lib/seo";
+
+const OG_DEFECTO = ogPath({
+  titulo: "Apartaestudios en Chapinero, a pasos de la Zona T",
+  etiqueta: "Apartaestudios en Bogotá",
+  descripcion: "Lofts amoblados para 2 personas con cocina, zona de trabajo y wifi.",
+  emoji: "🌇",
+});
 
 const inter = Inter({
   subsets: ["latin"],
@@ -23,8 +31,9 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://cielocanto.com'),
-  title: "Cielocanto | Apartaestudios en Bogotá",
-  description: "Lofts en Chapinero, Bogotá, a pasos de la Zona T. Reserva de lavadoras y checklist de limpieza.",
+  title: "Apartaestudios en Bogotá amoblados en Chapinero, Zona T | Cielocanto",
+  description:
+    "Apartaestudios amoblados en Bogotá para 2 personas, en Chapinero a pasos de la Zona T. Cocina, zona de trabajo y wifi. Por semanas o por meses.",
   manifest: "/manifest.webmanifest",
   icons: [
     {
@@ -43,27 +52,21 @@ export const metadata: Metadata = {
       url: '/Cielocanto-favicon.svg',
     },
   ],
+  // Valores por defecto. Cada página pública pone los suyos con seo() (src/lib/seo.ts),
+  // incluida su miniatura contextual de /og.
   openGraph: {
-    title: "Cielocanto | Apartaestudios en Bogotá",
-    description: "Apartaestudios en Bogotá, sector de Chapinero. Reserva de lavadoras disponible.",
-    url: "https://cielocanto.com",
+    title: "Apartaestudios en Bogotá · Lofts en Chapinero",
+    description: "Lofts amoblados para 2 personas a pasos de la Zona T. Por semanas o por meses.",
     siteName: "Cielocanto",
-    images: [
-      {
-        url: "https://cielocanto.com/Logo_Cielocanto_cielocanto-16.png",
-        width: 1200,
-        height: 630,
-        alt: "Cielocanto Logo",
-      },
-    ],
     locale: "es_CO",
     type: "website",
+    images: [{ url: OG_DEFECTO, width: 1200, height: 630, alt: "Cielocanto" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Cielocanto | Apartaestudios en Bogotá",
-    description: "Apartaestudios en Bogotá, sector de Chapinero. Reserva de lavadoras disponible.",
-    images: ["https://cielocanto.com/Logo_Cielocanto_cielocanto-16.png"],
+    title: "Apartaestudios en Bogotá · Lofts en Chapinero",
+    description: "Lofts amoblados para 2 personas a pasos de la Zona T. Por semanas o por meses.",
+    images: [OG_DEFECTO],
   },
 };
 
@@ -73,7 +76,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es">
+    <html lang="es-CO">
       <head>
         <GoogleAnalytics />
         <link rel="icon" type="image/svg+xml" href="/Cielocanto-favicon.svg" />

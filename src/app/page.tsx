@@ -6,10 +6,46 @@ import HeroMosaic from '@/components/home/HeroMosaic';
 import ListingsExplorer from '@/components/airbnbs/ListingsExplorer';
 import WhatsAppButton from './components/WhatsAppButton';
 import { ANFITRIONA } from '@/data/airbnbs';
+import { ARTICULOS } from '@/data/blog';
 import { getAirbnbs } from '@/lib/airbnb-live';
+import { ogPath, seo } from '@/lib/seo';
+import { SITE_URL, WHATSAPP, urlAbsoluta } from '@/lib/site';
 
 // Las fotos y datos de Airbnb se refrescan cada 6 horas.
 export const revalidate = 21600;
+
+const OG_INICIO = {
+  titulo: 'Apartaestudios en Bogotá amoblados en Chapinero, Zona T',
+  tituloSocial: 'Apartaestudios en Chapinero, a pasos de la Zona T',
+  descripcion:
+    'Apartaestudios amoblados en Bogotá para 2 personas, en Chapinero a pasos de la Zona T. Cocina, zona de trabajo y wifi. Por semanas o por meses.',
+  ruta: '/',
+  etiqueta: 'Apartaestudios en Bogotá',
+  emoji: '🌇',
+  datos: [
+    `${ANFITRIONA.calificacion.toString().replace('.', ',')} de 5 · ${ANFITRIONA.resenas} reseñas en Airbnb`,
+    'A 5 min a pie de Atlantis Plaza',
+  ],
+};
+
+export const metadata = seo(OG_INICIO);
+
+const JSON_LD = {
+  '@context': 'https://schema.org',
+  '@type': 'LodgingBusiness',
+  name: 'Cielocanto',
+  description: OG_INICIO.descripcion,
+  url: SITE_URL,
+  telephone: `+${WHATSAPP}`,
+  image: urlAbsoluta(ogPath(OG_INICIO)),
+  address: { '@type': 'PostalAddress', addressLocality: 'Bogotá', addressRegion: 'Bogotá D.C.', addressCountry: 'CO' },
+  areaServed: 'Chapinero, Bogotá',
+  amenityFeature: ['Cocina', 'Wifi', 'Zona de trabajo', 'Lavadora'].map((name) => ({
+    '@type': 'LocationFeatureSpecification',
+    name,
+    value: true,
+  })),
+};
 
 const coma = (n: number) => n.toString().replace('.', ',');
 
@@ -19,12 +55,13 @@ export default async function Home() {
 
   return (
     <AppShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
       {/* Hero */}
       <section className="relative mx-auto grid max-w-6xl items-center gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12 lg:pt-12">
         <div className="order-2 flex flex-col gap-6 lg:order-1">
           <p className="text-[12px] uppercase tracking-[0.3em] text-gris">Chapinero · Bogotá</p>
           <h1 className="font-display text-[42px] font-semibold leading-[1] tracking-tight sm:text-6xl">
-            {lofts.length} lofts a pasos de la <span className="text-ambar">Zona T</span>.
+            {lofts.length} apartaestudios a pasos de la <span className="text-ambar">Zona T</span>.
           </h1>
           <p className="max-w-xl text-[17px] leading-relaxed text-gris">
             Estudios en edificios antiguos remodelados, con cocina equipada, espacio de trabajo y wifi, a 5 minutos a
@@ -106,6 +143,27 @@ export default async function Home() {
             </span>
           </Link>
         ))}
+      </section>
+
+      {/* Blog */}
+      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <div className="mb-4 flex items-end justify-between">
+          <h2 className="font-display text-2xl font-semibold">Guías para tu estadía en Bogotá</h2>
+          <Link href="/blog" className="text-sm text-ambar">
+            Ver el blog →
+          </Link>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {ARTICULOS.slice(0, 3).map((a) => (
+            <Link key={a.slug} href={`/blog/${a.slug}`} className="glass flex flex-col gap-2 p-4 hover:border-ambar/40">
+              <span className="text-2xl" aria-hidden>
+                {a.emoji}
+              </span>
+              <span className="font-medium leading-snug">{a.titulo}</span>
+              <span className="line-clamp-2 text-sm text-gris">{a.descripcion}</span>
+            </Link>
+          ))}
+        </div>
       </section>
 
       <footer className="border-t border-white/[0.06] py-10">
