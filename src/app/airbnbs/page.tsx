@@ -1,41 +1,54 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import AppShell from '@/components/shell/AppShell';
+import ListingsExplorer from '@/components/airbnbs/ListingsExplorer';
 import WhatsAppButton from '../components/WhatsAppButton';
-import BuildingPlan from './components/BuildingPlan';
-import { AIRBNBS, nombreCama, slugLoft } from '@/data/airbnbs';
+import { ANFITRIONA, nombreCama, slugLoft, tituloSinCodigo } from '@/data/airbnbs';
+import { getAirbnbs } from '@/lib/airbnb-live';
+import { seo } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Apartaestudios amoblados en Chapinero, Bogotá: elige tu loft | Cielocanto',
-  description:
-    'Lofts amoblados para 2 personas en Chapinero, Bogotá, a pasos de la Zona T. Con cocina, wifi y zona de trabajo; algunos con balcón. Reserva en Airbnb o escríbenos.',
-  alternates: { canonical: '/airbnbs' },
-  openGraph: {
-    title: 'Apartaestudios en Chapinero: elige tu loft',
-    description: 'Lofts amoblados para 2 personas a pasos de la Zona T.',
-    url: '/airbnbs',
-    type: 'website',
-  },
-};
+export const revalidate = 21600;
 
-export default function AirbnbsPage() {
+export const metadata = seo({
+  titulo: 'Apartaestudios amoblados en Chapinero, Bogotá: elige tu loft',
+  tituloSocial: 'Explora los lofts: elige dónde quedarte en Chapinero',
+  descripcion:
+    'Lofts amoblados para 2 personas en Chapinero, Bogotá, a pasos de la Zona T. Con cocina, wifi y zona de trabajo; varios con balcón. Reserva en Airbnb o escríbenos.',
+  ruta: '/airbnbs',
+  etiqueta: 'Apartaestudios en Bogotá',
+  emoji: '🏢',
+  datos: [
+    'Para 2 personas · cocina · wifi',
+    'Varios con balcón',
+    `${ANFITRIONA.calificacion.toString().replace('.', ',')} de 5 · ${ANFITRIONA.resenas} reseñas en Airbnb`,
+  ],
+});
+
+export default async function AirbnbsPage() {
+  const lofts = await getAirbnbs();
   return (
     <AppShell>
-      <BuildingPlan />
-      {/* Enlaces rastreables a cada loft: el plano interactivo usa botones. */}
+      <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
+        <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">Explora los lofts</h1>
+        <p className="mb-6 mt-2 max-w-xl text-gris">
+          Mira las fotos, filtra por lo que necesitas o recorre el edificio piso por piso.
+        </p>
+        <ListingsExplorer listings={lofts} vistaInicial="edificio" />
+      </section>
+
+      {/* Enlaces rastreables a cada loft: el explorador abre fichas en un modal. */}
       <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         <h2 className="font-display text-2xl font-semibold">Todos los apartaestudios</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {AIRBNBS.map((a) => (
+          {lofts.map((a) => (
             <Link
               key={a.codigo}
               href={`/airbnbs/${slugLoft(a)}`}
               className="glass flex flex-col gap-1 p-4 hover:border-ambar/40"
             >
               <span className="font-display text-xl font-bold text-ambar">Loft {a.codigo}</span>
-              <span className="font-medium">{a.titulo}</span>
+              <span className="line-clamp-1 font-medium">{tituloSinCodigo(a)}</span>
               <span className="text-sm text-gris">
-                {a.huespedes} huéspedes · {nombreCama(a)}
+                {a.huespedes} huéspedes · {nombreCama(a).split(' · ')[0]}
                 {a.balcon ? ' · balcón' : ''}
               </span>
             </Link>

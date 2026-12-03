@@ -3,6 +3,14 @@ import type { Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import GoogleAnalytics from "./components/GoogleAnalytics";
+import { ogPath } from "@/lib/seo";
+
+const OG_DEFECTO = ogPath({
+  titulo: "Apartaestudios en Chapinero, a pasos de la Zona T",
+  etiqueta: "Apartaestudios en Bogotá",
+  descripcion: "Lofts amoblados para 2 personas con cocina, zona de trabajo y wifi.",
+  emoji: "🌇",
+});
 
 const inter = Inter({
   subsets: ["latin"],
@@ -44,18 +52,21 @@ export const metadata: Metadata = {
       url: '/Cielocanto-favicon.svg',
     },
   ],
-  // La imagen de cada página la pone su opengraph-image.tsx (miniatura contextual).
+  // Valores por defecto. Cada página pública pone los suyos con seo() (src/lib/seo.ts),
+  // incluida su miniatura contextual de /og.
   openGraph: {
     title: "Apartaestudios en Bogotá · Lofts en Chapinero",
     description: "Lofts amoblados para 2 personas a pasos de la Zona T. Por semanas o por meses.",
     siteName: "Cielocanto",
     locale: "es_CO",
     type: "website",
+    images: [{ url: OG_DEFECTO, width: 1200, height: 630, alt: "Cielocanto" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Apartaestudios en Bogotá · Lofts en Chapinero",
     description: "Lofts amoblados para 2 personas a pasos de la Zona T. Por semanas o por meses.",
+    images: [OG_DEFECTO],
   },
 };
 

@@ -9,10 +9,12 @@ export default function Tutorial({ data, compacto = false }: { data: TutorialDat
       {data.videoUrl ? (
         <video
           src={data.videoUrl}
+          poster={data.poster}
           controls
           playsInline
-          preload="metadata"
-          className="aspect-[9/16] max-h-[420px] w-full rounded-2xl bg-black object-cover"
+          preload="none"
+          className="mx-auto aspect-[9/16] max-h-[460px] w-auto max-w-full rounded-2xl bg-black object-cover"
+          aria-label={`Video: ${data.titulo}`}
         />
       ) : (
         <div

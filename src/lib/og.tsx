@@ -7,7 +7,7 @@ import { ImageResponse } from 'next/og';
  * Mismo esquema que las miniaturas de la tri-app: brillo de color, etiqueta en
  * píldora, título grande, hasta tres datos con viñeta y el dominio abajo.
  *
- * Las rutas que lo usan van en runtime edge: en Next 14.1 la versión Node de
+ * La ruta /og y las que lo usan van en runtime edge: en Next 14.1 la versión Node de
  * next/og falla en Windows («Invalid URL» al cargar sus fuentes).
  */
 
@@ -28,11 +28,8 @@ export type OgInput = {
   datos?: string[];
   /** Emoji grande a la derecha cuando no hay foto. */
   emoji?: string;
-  /**
-   * Foto JPEG/PNG en bytes. Ocupa la mitad derecha. Se carga en el opengraph-image con
-   * fetch(new URL('…/public/foto.jpeg', import.meta.url)) para que el bundler la incluya.
-   */
-  foto?: ArrayBuffer;
+  /** Foto JPEG/PNG: URL https absoluta o bytes. Ocupa la mitad derecha. */
+  foto?: string | ArrayBuffer;
 };
 
 function recortar(texto: string | undefined, max: number): string | undefined {
@@ -47,32 +44,70 @@ type FuenteOg = { name: string; data: ArrayBuffer; weight: 500 | 700; style: 'no
  * Space Grotesk, la fuente de títulos del sitio. Satori no lee woff2: sin
  * User-Agent de navegador, Google Fonts entrega TTF. Si falla, fuente por defecto.
  */
-let fuentes: Promise<FuenteOg[]> | null = null;
-function cargarFuentes(): Promise<FuenteOg[]> {
-  fuentes ??= (async () => {
-    const pesos = [500, 700] as const;
-    return Promise.all(
+// Sin caché entre peticiones: en el runtime edge los datos de una petición no
+// sirven en la siguiente. La CDN ya guarda cada miniatura.
+async function cargarFuentes(): Promise<FuenteOg[]> {
+  const pesos = [500, 700] as const;
+  try {
+    return await Promise.all(
       pesos.map(async (weight) => {
-        const css = await fetch(`https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@${weight}`, {
-          signal: AbortSignal.timeout(5000),
-        }).then((r) => r.text());
+        const css = await fetch(`https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@${weight}`).then((r) =>
+          r.text()
+        );
         const url = css.match(/src: url\((.+?)\) format\('(?:truetype|opentype)'\)/)?.[1];
         if (!url) throw new Error('Space Grotesk sin TTF');
-        const data = await fetch(url, { signal: AbortSignal.timeout(5000) }).then((r) => r.arrayBuffer());
+        const data = await fetch(url).then((r) => r.arrayBuffer());
         return { name: 'Space Grotesk', data, weight, style: 'normal' as const };
       })
     );
-  })().catch(() => {
-    fuentes = null;
+  } catch {
     return [];
-  });
-  return fuentes;
+  }
 }
 
-export async function buildOgImage(input: OgInput): Promise<ImageResponse> {
-  const foto = input.foto ?? null;
-  const fonts = await cargarFuentes();
+/**
+ * Descarga la foto antes de dibujar: si Satori recibe una URL que no carga, la
+ * imagen entera falla. Si la descarga falla, la miniatura sale con el emoji.
+ */
+async function cargarFoto(foto: string | ArrayBuffer | undefined): Promise<ArrayBuffer | null> {
+  if (!foto) return null;
+  if (typeof foto !== 'string') return foto;
+  try {
+    const res = await fetch(foto, { signal: AbortSignal.timeout(5000) });
+    const tipo = res.headers.get('content-type') ?? '';
+    if (!res.ok || !/image\/(jpeg|png)/.test(tipo)) return null;
+    return await res.arrayBuffer();
+  } catch {
+    return null;
+  }
+}
 
+const CACHE = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+
+/**
+ * Genera la miniatura completa antes de responder: ImageResponse dibuja al
+ * enviarse y un fallo (foto, fuente, emoji que no cargan) cortaría la respuesta.
+ * Si el dibujo completo falla, se reintenta sin foto ni emoji.
+ */
+export async function buildOgImage(input: OgInput): Promise<Response> {
+  const [foto, fonts] = await Promise.all([cargarFoto(input.foto), cargarFuentes()]);
+  const intentos: [ArrayBuffer | null, boolean][] = [
+    [foto, true],
+    [null, false],
+  ];
+  for (const [f, conEmoji] of intentos) {
+    try {
+      const png = await dibujar(input, f, fonts, conEmoji).arrayBuffer();
+      return new Response(png, { headers: { 'Content-Type': OG_CONTENT_TYPE, 'Cache-Control': CACHE } });
+    } catch (e) {
+      console.error('[og] no se pudo dibujar la miniatura', conEmoji ? '(completa)' : '(simple)', e);
+    }
+  }
+  return new Response('No se pudo generar la miniatura', { status: 500 });
+}
+
+function dibujar(input: OgInput, foto: ArrayBuffer | null, fonts: FuenteOg[], conEmoji: boolean): ImageResponse {
+  if (!conEmoji) input = { ...input, emoji: undefined };
   const lado = Boolean(foto || input.emoji);
   const titulo = recortar(input.titulo, 90) ?? 'Cielocanto';
   const descripcion = recortar(input.descripcion, lado ? 110 : 150);
@@ -91,7 +126,8 @@ export async function buildOgImage(input: OgInput): Promise<ImageResponse> {
           background: `linear-gradient(135deg, #1c1508 0%, ${NOCHE} 55%)`,
           color: CREMA,
           position: 'relative',
-          fontFamily: fonts.length ? 'Space Grotesk' : undefined,
+          // Satori falla con fontFamily: undefined; sin fuentes, la clave no va.
+          ...(fonts.length ? { fontFamily: 'Space Grotesk' } : {}),
         }}
       >
         {/* Brillo ámbar, como la luz de una ventana de noche. */}
@@ -204,7 +240,7 @@ export async function buildOgImage(input: OgInput): Promise<ImageResponse> {
     {
       ...OG_SIZE,
       fonts: fonts.length ? fonts : undefined,
-      emoji: 'twemoji',
+      ...(conEmoji ? { emoji: 'twemoji' as const } : {}),
     }
   );
 }

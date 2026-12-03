@@ -11,7 +11,7 @@ interface Registro {
   airbnb: string;
   iniciado_at: string;
   finalizado_at: string;
-  pasos: { paso: string; items: string[]; hecho_at: string | null }[];
+  pasos: { paso: string; items: string[]; total?: number; hecho_at: string | null }[];
   ropa_estado: 'lista' | 'remojo' | null;
   notas: string | null;
   video_url: string | null;
@@ -103,7 +103,7 @@ export default function RegistrosPage() {
                       r.ropa_estado === 'remojo' ? 'bg-ambar/20 text-ambar-claro' : 'bg-verde/25 text-[#8fe0be]'
                     }`}
                   >
-                    {r.ropa_estado === 'remojo' ? 'Ropa en remojo' : 'Completa'}
+                    {r.ropa_estado === 'remojo' ? 'Ropa de cama en remojo' : 'Completa'}
                   </span>
                 </button>
               </li>
@@ -134,7 +134,10 @@ export default function RegistrosPage() {
                       <span className={`mt-1 h-3.5 w-3.5 rounded-full ${p.hecho_at ? 'bg-verde' : 'bg-white/20'}`} />
                       <span>
                         {def?.corto ?? p.paso}{' '}
-                        <span className="text-sm text-gris">· {p.items.length} ítems</span>
+                        <span className="text-sm text-gris">
+                          · {p.items.length}
+                          {p.total ? `/${p.total}` : ''} tareas
+                        </span>
                       </span>
                     </li>
                   );

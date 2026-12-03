@@ -1,112 +1,53 @@
 /**
- * Lofts publicados en Airbnb. Datos tomados de las publicaciones (dic 2026).
- * Cuando exista el panel de administración, esto pasa a la tabla `airbnbs` de Supabase
- * (ver supabase/migrations/002_limpieza_airbnbs.sql).
+ * Lofts publicados en Airbnb por María Antonia (perfil 485943252).
+ * Aquí van los datos que no cambian (código, camas, balcón). Fotos, título,
+ * calificación y reseñas se leen en vivo de Airbnb (ver src/lib/airbnb-live.ts)
+ * y, si Airbnb no responde, de la copia en airbnbs-snapshot.json.
  */
-export type Cama = 'doble' | 'semidoble' | 'camarote';
+export type Cama = 'doble' | 'semidoble' | 'camarote' | 'dos-camas' | null;
 
 export interface Airbnb {
   /** Código corto que usa el equipo: "401", "303"… */
   codigo: string;
-  titulo: string;
-  piso: number | null;
   airbnbId: string;
+  piso: number | null;
+  zona: string;
   cama: Cama;
-  /** Medida de la ropa de cama en cm (dato de la etiqueta). */
+  /** Medida de la ropa de cama en cm (dato de la etiqueta), si se conoce. */
   medida: 140 | 120 | null;
-  huespedes: number;
   banos: number;
   balcon: boolean;
-  calificacion: number | null;
-  resenas: number;
-  descripcion: string;
+  wifiRapido: boolean;
   destacados: string[];
-  favorito?: boolean;
 }
 
+export const HOST_ID = '485943252';
+
 export const AIRBNBS: Airbnb[] = [
-  {
-    codigo: '401',
-    titulo: 'Central, Zona T, con balcón',
-    piso: 4,
-    airbnbId: '1374832663542030937',
-    cama: 'semidoble',
-    medida: 120,
-    huespedes: 2,
-    banos: 1,
-    balcon: true,
-    calificacion: 4.75,
-    resenas: 4,
-    descripcion:
-      'Loft en un edificio antiguo remodelado, cerca de la Zona T, centros comerciales, restaurantes y universidades. Balcón privado, cocina y zona de trabajo.',
-    destacados: ['Balcón privado', 'Limpieza 5,0', 'Ubicación 5,0'],
-  },
-  {
-    codigo: '403',
-    titulo: 'Vibrante, céntrico y acogedor',
-    piso: 4,
-    airbnbId: '1374828475111138717',
-    cama: 'doble',
-    medida: 140,
-    huespedes: 2,
-    banos: 1,
-    balcon: false,
-    calificacion: 5,
-    resenas: 8,
-    descripcion:
-      'Loft insonorizado y tranquilo a 5 minutos de Atlantis Plaza. Cocina con estufa, microondas, licuadora y cafetera. Ideal para estadías largas.',
-    destacados: ['Favorito entre huéspedes', 'Insonorizado', 'Estadías largas'],
-    favorito: true,
-  },
-  {
-    codigo: '301',
-    titulo: 'Central, Zona T, wifi ultrarrápido, balcón',
-    piso: 3,
-    airbnbId: '1420603919146297317',
-    cama: 'camarote',
-    medida: null,
-    huespedes: 2,
-    banos: 2,
-    balcon: true,
-    calificacion: 4.83,
-    resenas: 6,
-    descripcion:
-      'Loft remodelado con balcón acogedor, camarote y dos baños. Wifi ultrarrápido y zona de trabajo, cerca de restaurantes y tiendas.',
-    destacados: ['Balcón', '2 baños', 'Wifi ultrarrápido'],
-  },
-  {
-    codigo: '303',
-    titulo: 'Central, básico y económico',
-    piso: 3,
-    airbnbId: '1385462085011542494',
-    cama: 'doble',
-    medida: 140,
-    huespedes: 2,
-    banos: 1,
-    balcon: false,
-    calificacion: 5,
-    resenas: 4,
-    descripcion:
-      'Loft sencillo con cocina equipada y estufa de 4 puestos. Cambio semanal de sábanas y toallas para estadías largas.',
-    destacados: ['Fotos fieles', 'Cocina equipada', 'Cambio semanal de ropa de cama'],
-  },
-  {
-    codigo: 'Céntrico',
-    titulo: 'Céntrico, acogedor e iluminado',
-    piso: null,
-    airbnbId: '1392220537293371648',
-    cama: 'doble',
-    medida: null,
-    huespedes: 2,
-    banos: 1,
-    balcon: false,
-    calificacion: 5,
-    resenas: 3,
-    descripcion:
-      'Loft iluminado y funcional cerca de la Zona T. Cocina pequeña con estufa y cafetera, espacio para comer para dos.',
-    destacados: ['Iluminado', 'Cocina', 'Buen precio'],
-  },
+  { codigo: '401', airbnbId: '1374832663542030937', piso: 4, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: false, destacados: ['Balcón privado', 'Limpieza 5,0'] },
+  { codigo: '402', airbnbId: '1548794166896700818', piso: 4, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: true, destacados: ['Balcón', 'Iluminado', 'Wifi ultrarrápido'] },
+  { codigo: '403', airbnbId: '1374828475111138717', piso: 4, zona: 'Chapinero · Zona T', cama: 'doble', medida: 140, banos: 1, balcon: false, wifiRapido: false, destacados: ['Favorito entre huéspedes', 'Insonorizado'] },
+  { codigo: '405', airbnbId: '1808785652492010215', piso: 4, zona: 'Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: false, wifiRapido: true, destacados: ['Nuevo', 'Tranquilo', 'Con ascensor'] },
+  { codigo: '301', airbnbId: '1420603919146297317', piso: 3, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 2, balcon: true, wifiRapido: true, destacados: ['Balcón', '2 baños', 'Wifi ultrarrápido'] },
+  { codigo: '302', airbnbId: '1548783893237171982', piso: 3, zona: 'Chapinero · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: true, wifiRapido: false, destacados: ['Balcón', 'Iluminado'] },
+  { codigo: '303', airbnbId: '1385462085011542494', piso: 3, zona: 'Chapinero · Zona T', cama: 'doble', medida: 140, banos: 1, balcon: false, wifiRapido: false, destacados: ['Fotos fieles', 'Estadías largas'] },
+  { codigo: '304', airbnbId: '1516193940516400397', piso: 3, zona: 'Unilago · Zona T', cama: 'semidoble', medida: 120, banos: 1, balcon: false, wifiRapido: true, destacados: ['Wifi ultrarrápido', 'Iluminado'] },
+  { codigo: 'Céntrico', airbnbId: '1392220537293371648', piso: null, zona: 'Chapinero · Zona T', cama: 'doble', medida: null, banos: 1, balcon: false, wifiRapido: false, destacados: ['Iluminado', 'Buen precio'] },
 ];
+
+/**
+ * Apartamentos que el equipo limpia pero que no están (o no sabemos cuál es) en la
+ * vitrina de Airbnb. Solo se usan en el checklist.
+ */
+export const UNIDADES_SOLO_LIMPIEZA: Pick<Airbnb, 'codigo' | 'cama' | 'medida' | 'balcon'>[] = [
+  { codigo: '404', cama: 'doble', medida: 140, balcon: false },
+];
+
+export type UnidadLimpieza = Pick<Airbnb, 'codigo' | 'cama' | 'medida' | 'balcon'>;
+
+export const UNIDADES_LIMPIEZA: UnidadLimpieza[] = [...AIRBNBS, ...UNIDADES_SOLO_LIMPIEZA].sort((a, b) =>
+  a.codigo.localeCompare(b.codigo)
+);
 
 export const ANFITRIONA = {
   nombre: 'María Antonia',
@@ -120,17 +61,24 @@ export function airbnbUrl(id: string) {
 }
 
 export function nombreCama(a: Pick<Airbnb, 'cama' | 'medida'>) {
-  if (a.cama === 'camarote') return 'Camarote';
-  const base = a.cama === 'doble' ? 'Doble' : 'Semidoble';
-  return a.medida ? `${base} · ${a.medida}` : base;
+  switch (a.cama) {
+    case 'camarote':
+      return 'Camarote';
+    case 'dos-camas':
+      return '2 camas';
+    case 'semidoble':
+      return a.medida ? `Semidoble · ${a.medida}` : 'Semidoble';
+    case 'doble':
+      return a.medida ? `Doble · ${a.medida}` : 'Doble';
+    default:
+      return 'Cama';
+  }
 }
 
-export function buscarAirbnb(texto: string): Airbnb | undefined {
+export function buscarAirbnb(texto: string): UnidadLimpieza | undefined {
   const t = texto.trim().toLowerCase();
   if (!t) return undefined;
-  return AIRBNBS.find(
-    (a) => t === a.codigo.toLowerCase() || t.startsWith(a.codigo.toLowerCase() + ' ') || t.includes(a.titulo.toLowerCase())
-  );
+  return UNIDADES_LIMPIEZA.find((a) => t === a.codigo.toLowerCase() || t.startsWith(a.codigo.toLowerCase() + ' '));
 }
 
 /** Ruta pública de cada loft: «401» → «401», «Céntrico» → «centrico». */
@@ -144,4 +92,10 @@ export function slugLoft(a: Pick<Airbnb, 'codigo'>) {
 
 export function buscarLoftPorSlug(slug: string) {
   return AIRBNBS.find((a) => slugLoft(a) === slug);
+}
+
+/** Quita el código que Airbnb pone al inicio del título («403: vibrante…», «402 Balcón…» → «Vibrante…», «Balcón…»). */
+export function tituloSinCodigo(a: { codigo: string; titulo: string }) {
+  const t = a.titulo.replace(new RegExp(`^${a.codigo}\s*[:·.-]?\s*`, 'i'), '').trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : a.titulo;
 }

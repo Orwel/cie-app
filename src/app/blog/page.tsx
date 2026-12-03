@@ -4,19 +4,18 @@ import { ArrowRight } from 'lucide-react';
 import AppShell from '@/components/shell/AppShell';
 import WhatsAppButton from '../components/WhatsAppButton';
 import { ARTICULOS, fechaLarga } from '@/data/blog';
+import { seo } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Blog: vivir en Bogotá y apartaestudios en Chapinero | Cielocanto',
-  description:
+export const metadata: Metadata = seo({
+  titulo: 'Blog: vivir en Bogotá y apartaestudios en Chapinero',
+  tituloSocial: 'Guías para vivir Bogotá desde Chapinero',
+  descripcion:
     'Guías para quedarte en Bogotá por semanas o meses: cómo elegir un apartaestudio, vivir en Chapinero, trabajo remoto, llegada desde El Dorado y clima.',
-  alternates: { canonical: '/blog' },
-  openGraph: {
-    title: 'Blog de Cielocanto: vivir en Bogotá',
-    description: 'Guías para quedarte en Bogotá por semanas o meses, desde Chapinero.',
-    url: '/blog',
-    type: 'website',
-  },
-};
+  ruta: '/blog',
+  etiqueta: 'Blog',
+  emoji: '📖',
+  datos: [`${ARTICULOS.length} guías`],
+});
 
 export default function BlogPage() {
   return (

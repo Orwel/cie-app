@@ -8,6 +8,7 @@ import Compartir from '@/components/blog/Compartir';
 import { TextoRico, textoPlano } from '@/components/blog/TextoRico';
 import { ARTICULOS, buscarArticulo, fechaLarga } from '@/data/blog';
 import { AIRBNBS, slugLoft } from '@/data/airbnbs';
+import { ogPath, seo } from '@/lib/seo';
 import { SITE_URL, urlAbsoluta, whatsappUrl } from '@/lib/site';
 
 type Props = { params: { slug: string } };
@@ -21,23 +22,18 @@ export function generateStaticParams() {
 export function generateMetadata({ params }: Props): Metadata {
   const a = buscarArticulo(params.slug);
   if (!a) return {};
-  const ruta = `/blog/${a.slug}`;
-  return {
-    title: `${a.titulo} | Cielocanto`,
-    description: a.descripcion,
-    alternates: { canonical: ruta },
-    openGraph: {
-      title: a.titulo,
-      description: a.descripcion,
-      url: ruta,
-      type: 'article',
-      publishedTime: a.fecha,
-      modifiedTime: a.actualizado ?? a.fecha,
-      locale: 'es_CO',
-      siteName: 'Cielocanto',
-    },
-    twitter: { card: 'summary_large_image', title: a.titulo, description: a.descripcion },
-  };
+  return seo({
+    titulo: a.titulo,
+    tituloSocial: a.tituloCorto,
+    descripcion: a.descripcion,
+    ruta: `/blog/${a.slug}`,
+    etiqueta: `Blog · ${a.etiqueta}`,
+    emoji: a.emoji,
+    datos: [`${a.minutos} min de lectura`],
+    tipo: 'article',
+    publicado: a.fecha,
+    modificado: a.actualizado,
+  });
 }
 
 export default function ArticuloPage({ params }: Props) {
@@ -56,7 +52,7 @@ export default function ArticuloPage({ params }: Props) {
       dateModified: a.actualizado ?? a.fecha,
       inLanguage: 'es-CO',
       mainEntityOfPage: url,
-      image: `${url}/opengraph-image`,
+      image: urlAbsoluta(ogPath({ titulo: a.tituloCorto, etiqueta: `Blog · ${a.etiqueta}`, emoji: a.emoji })),
       author: { '@type': 'Organization', name: 'Cielocanto', url: SITE_URL },
       publisher: { '@type': 'Organization', name: 'Cielocanto', url: SITE_URL },
       keywords: a.palabraClave,

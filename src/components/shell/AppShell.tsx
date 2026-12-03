@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BedDouble, CalendarDays, Home, Sparkles } from 'lucide-react';
@@ -16,10 +17,18 @@ function isActive(pathname: string, href: string) {
   return href === '/' ? pathname === '/' : pathname.startsWith(href);
 }
 
+/** Logo oficial (firma "Cc" + CIELOCANTO) en blanco. */
 export function Logo({ className = '' }: { className?: string }) {
   return (
-    <Link href="/" className={`font-display text-xl font-bold tracking-tight ${className}`}>
-      cielo<span className="text-ambar">canto</span>
+    <Link href="/" className={`flex shrink-0 items-center ${className}`} aria-label="Cielocanto, inicio">
+      <Image
+        src="/brand/cielocanto-horizontal-blanco.png"
+        alt="Cielocanto"
+        width={720}
+        height={201}
+        priority
+        className="h-8 w-auto sm:h-9"
+      />
     </Link>
   );
 }
@@ -33,15 +42,15 @@ export default function AppShell({ children, hideTabs = false }: { children: Rea
 
   return (
     <div className="min-h-[100dvh] bg-noche text-crema">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-noche/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+      <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-noche/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:h-[72px] sm:px-6">
           <Logo />
           <nav className="glass hidden items-center gap-1 p-1 md:flex" aria-label="Principal">
             {NAV.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
-                className={`rounded-xl px-4 py-2 text-sm transition ${
+                className={`rounded-xl px-4 py-2 text-[12px] uppercase tracking-[0.18em] transition ${
                   isActive(pathname, href) ? 'bg-white/10 text-crema' : 'text-gris hover:text-crema'
                 }`}
               >
