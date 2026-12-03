@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { ArrowUpRight, Bath, BedDouble, Star, Users } from 'lucide-react';
-import { AIRBNBS, ANFITRIONA, airbnbUrl, nombreCama, type Airbnb } from '@/data/airbnbs';
+import { AIRBNBS, ANFITRIONA, airbnbUrl, nombreCama, slugLoft, type Airbnb } from '@/data/airbnbs';
 
 const pisos = Array.from(new Set(AIRBNBS.map((a) => a.piso)))
   .sort((a, b) => (b ?? -1) - (a ?? -1))
@@ -106,6 +107,9 @@ export default function BuildingPlan() {
         <a href={airbnbUrl(sel.airbnbId)} target="_blank" rel="noopener noreferrer" className="btn-ambar mt-1">
           Ver fotos y reservar en Airbnb <ArrowUpRight size={18} aria-hidden />
         </a>
+        <Link href={`/airbnbs/${slugLoft(sel)}`} className="btn-glass -mt-1 text-sm">
+          Ficha del loft y compartir
+        </Link>
       </aside>
     </div>
   );

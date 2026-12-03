@@ -132,3 +132,16 @@ export function buscarAirbnb(texto: string): Airbnb | undefined {
     (a) => t === a.codigo.toLowerCase() || t.startsWith(a.codigo.toLowerCase() + ' ') || t.includes(a.titulo.toLowerCase())
   );
 }
+
+/** Ruta pública de cada loft: «401» → «401», «Céntrico» → «centrico». */
+export function slugLoft(a: Pick<Airbnb, 'codigo'>) {
+  return a.codigo
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
+}
+
+export function buscarLoftPorSlug(slug: string) {
+  return AIRBNBS.find((a) => slugLoft(a) === slug);
+}
