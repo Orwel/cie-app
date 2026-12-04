@@ -166,7 +166,7 @@ export default async function Home() {
         {[
           { href: '/reservas', icon: CalendarDays, titulo: t('Lavadora', 'Washer & dryer'), d: t('Reserva tu turno de lavado y secado', 'Book your wash and dry slot') },
           { href: '/limpieza', icon: Sparkles, titulo: t('Equipo de limpieza', 'Cleaning team'), d: t('Checklist y tutoriales', 'Checklist and tutorials (in Spanish)') },
-          { href: '/local', icon: Store, titulo: t('Local comercial', 'Retail space'), d: t('Disponible en arriendo', 'Available for rent') },
+          { href: '/arriendos', icon: Store, titulo: t('Se arrienda', 'For rent'), d: t('Local comercial disponible', 'Retail space available') },
         ].map(({ href, icon: Icon, titulo, d }) => (
           <Link key={href} href={href} className="glass flex items-center gap-4 p-4 hover:border-ambar/40">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ambar/15 text-ambar">
