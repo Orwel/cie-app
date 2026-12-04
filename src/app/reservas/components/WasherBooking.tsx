@@ -23,10 +23,10 @@ const precio = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'CO
   LAVADORA_PRECIO
 );
 
-/** Video de cómo usar la torre: en inglés cuando exista, si no, el de español. */
+/** Video de cómo usar la torre, con voz en cada idioma. */
 const VIDEO_LAVADORA = {
   es: { src: '/videos/como-usar-lavadora-secadora.mp4', poster: '/videos/como-usar-lavadora-secadora.jpg' },
-  en: { src: '/videos/como-usar-lavadora-secadora.mp4', poster: '/videos/como-usar-lavadora-secadora.jpg' },
+  en: { src: '/videos/how-to-use-washer-dryer.mp4', poster: '/videos/how-to-use-washer-dryer.jpg' },
 };
 
 export default function WasherBooking() {
