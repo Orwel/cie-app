@@ -1,0 +1,138 @@
+/** Tipos del módulo de servicios públicos (tablas sp_* de la migración 003). */
+
+export type Servicio = 'ENERGIA' | 'AGUA' | 'GAS';
+
+export interface Arrendatario {
+  id: string;
+  nombre: string;
+  nit: string | null;
+  local: string;
+  inmueble: string;
+  contrato: string | null;
+  creado_en: string;
+}
+
+export interface Cuenta {
+  id: string;
+  servicio: Servicio;
+  proveedor: string;
+  numero_cuenta: string;
+  unidad: string;
+  medidor_proveedor: string | null;
+  inmueble: string;
+  orden: number;
+  creado_en: string;
+}
+
+export interface Submedidor {
+  id: string;
+  cuenta_id: string;
+  nombre: string;
+  /** null = área común o propietario. */
+  arrendatario_id: string | null;
+  serial: string | null;
+  lectura_inicial: number | null;
+  orden: number;
+  creado_en: string;
+}
+
+/** Cómo se reparte un valor entre arrendatarios; lo que no se asigna queda al propietario. */
+export type Reparto = 'PROPIETARIO' | 'PROPORCIONAL' | 'IGUAL' | Record<string, number>;
+
+export interface ReglaReparto {
+  /** % del aseo para cada arrendatario (el resto, propietario). */
+  aseo: Record<string, number>;
+  fijos: Reparto;
+  remanente: Reparto;
+}
+
+export interface Regla {
+  id: string;
+  cuenta_id: string;
+  vigente_desde: string;
+  regla: ReglaReparto;
+  nota: string | null;
+  registrado_por: string;
+  registrado_en: string;
+}
+
+interface Corregible {
+  id: string;
+  reemplaza_id: string | null;
+  motivo_correccion: string | null;
+  registrado_por: string;
+  registrado_en: string;
+}
+
+export interface Factura extends Corregible {
+  cuenta_id: string;
+  periodo: string;
+  periodo_desde: string | null;
+  periodo_hasta: string | null;
+  valor_total: number;
+  consumo_total: number;
+  valor_unitario: number | null;
+  cargos_fijos: number;
+  aseo: number;
+  fecha_vencimiento: string | null;
+  foto_path: string;
+  foto_sha256: string | null;
+  foto_tomada_en: string | null;
+  notas: string | null;
+}
+
+export type OrigenAnterior = 'HISTORIAL' | 'INICIAL' | 'MANUAL';
+
+export interface Lectura extends Corregible {
+  submedidor_id: string;
+  periodo: string;
+  lectura_anterior: number;
+  lectura_anterior_origen: OrigenAnterior;
+  lectura_actual: number;
+  foto_path: string;
+  foto_sha256: string | null;
+  foto_tomada_en: string | null;
+  notas: string | null;
+}
+
+export interface Pago extends Corregible {
+  arrendatario_id: string;
+  tipo: 'ABONO' | 'PAGO_FACTURA';
+  factura_id: string | null;
+  periodo: string | null;
+  fecha: string;
+  valor: number;
+  medio: string | null;
+  referencia: string | null;
+  foto_path: string | null;
+  foto_sha256: string | null;
+  notas: string | null;
+}
+
+export interface Auditoria {
+  id: number;
+  en: string;
+  actor: string;
+  accion: 'CREAR' | 'CORREGIR' | 'CONFIGURAR';
+  tabla: string;
+  registro_id: string | null;
+  antes: unknown;
+  despues: unknown;
+  user_agent: string | null;
+}
+
+export interface Datos {
+  arrendatarios: Arrendatario[];
+  cuentas: Cuenta[];
+  submedidores: Submedidor[];
+  reglas: Regla[];
+  facturas: Factura[];
+  lecturas: Lectura[];
+  pagos: Pago[];
+}
+
+export const NOMBRE_SERVICIO: Record<Servicio, string> = {
+  ENERGIA: 'Energía',
+  AGUA: 'Agua',
+  GAS: 'Gas',
+};

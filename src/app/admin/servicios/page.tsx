@@ -1,374 +1,785 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import WhatsAppButton from '@/app/components/WhatsAppButton';
-import MeterReadingForm from '@/app/components/servicios/MeterReadingForm';
-import InvoiceUploadForm from '@/app/components/servicios/InvoiceUploadForm';
-import { getPeriodKey, formatPeriod, formatCurrency } from '@/lib/servicios-utils';
-import type { MeterGroup, MeterReading, UtilityInvoiceWithDetails } from '@/lib/supabase-types';
+import { ChevronLeft, ChevronRight, LogOut, Printer } from 'lucide-react';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, useSesion, type Respuesta } from '@/components/servicios/cliente';
+import Evidencia, { fmtFechaHora } from '@/components/servicios/Evidencia';
+import FotoInput, { type FotoLista } from '@/components/servicios/FotoInput';
+import { Campo, FormFactura, FormLectura } from '@/components/servicios/Formularios';
+import PinGate from '@/components/servicios/PinGate';
+import {
+  calcularMes,
+  describirReparto,
+  fmtCOP,
+  fmtN,
+  historia,
+  moverPeriodo,
+  nombreMes,
+  periodoDe,
+  periodosConDatos,
+  reglaVigente,
+  saldoArrendatario,
+  vigentes,
+  type CalculoCuenta,
+} from '@/lib/servicios/calculo';
+import type { Cuenta, Datos, Factura, Lectura, Pago, Reparto, Submedidor } from '@/lib/servicios/tipos';
+import { NOMBRE_SERVICIO } from '@/lib/servicios/tipos';
 
-export default function AdminServiciosPage() {
-  const [meterGroups, setMeterGroups] = useState<MeterGroup[]>([]);
-  const [selectedMeterGroupId, setSelectedMeterGroupId] = useState<string>('');
-  const [selectedPeriod, setSelectedPeriod] = useState<string>(getPeriodKey(new Date()));
-  const [readings, setReadings] = useState<MeterReading[]>([]);
-  const [invoice, setInvoice] = useState<UtilityInvoiceWithDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [calculating, setCalculating] = useState(false);
-  const [calculationResult, setCalculationResult] = useState<any>(null);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+type Pestana = 'mes' | 'saldo' | 'historial' | 'config';
 
-  const selectedMeterGroup = meterGroups.find((mg) => mg.id === selectedMeterGroupId);
+type Edicion =
+  | { tipo: 'factura'; cuenta: Cuenta; corrige: Factura | null }
+  | { tipo: 'lectura'; cuenta: Cuenta; sub: Submedidor; corrige: Lectura | null }
+  | null;
 
-  useEffect(() => {
-    async function loadMeterGroups() {
+export default function AdminServicios() {
+  const { pin, setPin, listo } = useSesion();
+  const [res, setRes] = useState<Respuesta | null>(null);
+  const [error, setError] = useState('');
+  const [cargando, setCargando] = useState(false);
+  const [pestana, setPestana] = useState<Pestana>('mes');
+  const [periodo, setPeriodo] = useState(() => periodoDe(new Date()));
+  const [edicion, setEdicion] = useState<Edicion>(null);
+
+  const cargar = useCallback(
+    async (p = pin) => {
+      if (!p) return;
+      setCargando(true);
+      setError('');
       try {
-        const response = await fetch('/api/servicios/meter-groups');
-        const data = await response.json();
-        if (data.success && data.data) {
-          setMeterGroups(data.data);
+        const r = await api<Respuesta>(p, '', '/api/servicios/datos');
+        if (r.rol !== 'admin') {
+          setError('Ese PIN es el de captura. Esta página necesita el PIN de administración.');
+          setRes(null);
+          return;
         }
-      } catch (error) {
-        console.error('Error al cargar grupos de contadores:', error);
+        setRes(r);
+      } catch (e) {
+        const err = e as Error & { status?: number };
+        if (err.status === 401) setPin(null);
+        setError(err.message);
       } finally {
-        setLoading(false);
+        setCargando(false);
       }
-    }
-
-    loadMeterGroups();
-  }, []);
+    },
+    [pin, setPin]
+  );
 
   useEffect(() => {
-    if (selectedMeterGroupId && selectedPeriod) {
-      loadReadingsAndInvoice();
-    }
-  }, [selectedMeterGroupId, selectedPeriod]);
+    if (listo && pin) cargar();
+  }, [listo, pin]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function loadReadingsAndInvoice() {
-    if (!selectedMeterGroupId || !selectedPeriod) return;
-
-    try {
-      // Cargar lecturas
-      const readingsResponse = await fetch(
-        `/api/servicios/readings?meterGroupId=${selectedMeterGroupId}&period=${selectedPeriod}`
-      );
-      const readingsData = await readingsResponse.json();
-      setReadings(readingsData.success ? readingsData.data : []);
-
-      // Cargar factura
-      const invoiceResponse = await fetch(
-        `/api/servicios/invoices?meterGroupId=${selectedMeterGroupId}&period=${selectedPeriod}`
-      );
-      const invoiceData = await invoiceResponse.json();
-      if (invoiceData.success && invoiceData.data && invoiceData.data.length > 0) {
-        setInvoice(invoiceData.data[0]);
-      } else {
-        setInvoice(null);
-      }
-
-      setCalculationResult(null);
-    } catch (error) {
-      console.error('Error al cargar datos:', error);
-    }
-  }
-
-  async function handleCalculate() {
-    if (!invoice) {
-      setMessage({ type: 'error', text: 'No hay factura para calcular' });
-      return;
-    }
-
-    setCalculating(true);
-    setMessage(null);
-    setCalculationResult(null);
-
-    try {
-      const response = await fetch('/api/servicios/calculate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invoiceId: invoice.id }),
-      });
-
-      const result = await response.json();
-
-      if (!result.success) {
-        throw new Error(result.error || 'Error al calcular');
-      }
-
-      setCalculationResult(result.data);
-      setMessage({ type: 'success', text: '✅ Cálculo completado con éxito' });
-      
-      // Recargar invoice para ver las allocations
-      await loadReadingsAndInvoice();
-    } catch (error: any) {
-      setMessage({ type: 'error', text: `❌ ${error.message || 'Error al calcular'}` });
-    } finally {
-      setCalculating(false);
-    }
-  }
-
-  // Verificar si el meter_group tiene COMMON
-  const [hasCommon, setHasCommon] = useState(false);
-
-  useEffect(() => {
-    async function checkCommon() {
-      if (!selectedMeterGroupId) {
-        setHasCommon(false);
-        return;
-      }
-      try {
-        const response = await fetch(
-          `/api/servicios/meter-group-units?meterGroupId=${selectedMeterGroupId}`
-        );
-        const data = await response.json();
-        if (data.success && data.data) {
-          const hasCommonUnit = data.data.some(
-            (mgu: any) => mgu.unit?.code === 'COMMON'
-          );
-          setHasCommon(hasCommonUnit);
-        }
-      } catch (error) {
-        console.error('Error al verificar COMMON:', error);
-        setHasCommon(false);
-      }
-    }
-    checkCommon();
-  }, [selectedMeterGroupId]);
-
-  // Verificar si todas las lecturas están completas
-  const allReadingsComplete = selectedMeterGroup
-    ? (async () => {
-        const unitsResponse = await fetch(
-          `/api/servicios/meter-group-units?meterGroupId=${selectedMeterGroupId}`
-        );
-        const unitsData = await unitsResponse.json();
-        if (!unitsData.success) return false;
-        const requiredUnits = unitsData.data || [];
-        return requiredUnits.every((mgu: any) =>
-          readings.some((r) => r.unit_id === mgu.unit_id)
-        );
-      })()
-    : false;
-
-  if (loading) {
+  if (!listo) return <div className="min-h-[100dvh] bg-noche" />;
+  if (!pin || !res) {
     return (
-      <main className="min-h-screen bg-black">
-        <div className="max-w-7xl mx-auto px-4 py-8">
-          <div className="text-white">Cargando...</div>
-        </div>
+      <main className="min-h-[100dvh] bg-noche text-crema">
+        <PinGate
+          titulo="Servicios · administración"
+          error={error}
+          cargando={cargando}
+          onEntrar={(p) => {
+            setPin(p);
+            cargar(p);
+          }}
+        />
       </main>
     );
   }
 
+  const recargar = async () => {
+    setEdicion(null);
+    await cargar();
+  };
+
   return (
-    <main className="min-h-screen bg-black">
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 py-6 sm:py-8 md:py-12">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-6 sm:mb-8">
-          🔧 Administración de Servicios Públicos
-        </h1>
+    <main className="min-h-[100dvh] bg-noche pb-20 text-crema">
+      {res.modo === 'local' && (
+        <p className="bg-ambar/20 px-4 py-1.5 text-center text-xs text-ambar-claro">Modo local de prueba: los datos no van a Supabase.</p>
+      )}
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-noche/90 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+          <h1 className="flex-1 font-display text-lg font-semibold">Servicios públicos</h1>
+          <Link href="/servicios" className="chip">Captura</Link>
+          <button className="chip" onClick={() => { setPin(null); setRes(null); }}>
+            <LogOut size={14} /> Salir
+          </button>
+        </div>
+        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 pb-2">
+          {(
+            [
+              ['mes', 'Mes'],
+              ['saldo', 'Saldo y pagos'],
+              ['historial', 'Historial'],
+              ['config', 'Configuración'],
+            ] as [Pestana, string][]
+          ).map(([k, t]) => (
+            <button
+              key={k}
+              onClick={() => setPestana(k)}
+              className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm ${pestana === k ? 'bg-white/10 text-crema' : 'text-gris'}`}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+      </header>
 
-        {/* Selector de meter_group y periodo */}
-        <div className="bg-gray-900 rounded-lg p-4 sm:p-6 mb-6 sm:mb-8 border border-gray-800">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Grupo de contador
-              </label>
-              <select
-                value={selectedMeterGroupId}
-                onChange={(e) => setSelectedMeterGroupId(e.target.value)}
-                className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Seleccionar grupo de contador</option>
-                {meterGroups.map((mg) => (
-                  <option key={mg.id} value={mg.id}>
-                    {mg.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+      <div className="mx-auto max-w-5xl px-4 py-5">
+        {pestana === 'mes' && (
+          <VistaMes res={res} periodo={periodo} setPeriodo={setPeriodo} onEditar={setEdicion} />
+        )}
+        {pestana === 'saldo' && <VistaSaldo res={res} pin={pin} onCambio={recargar} />}
+        {pestana === 'historial' && <VistaHistorial res={res} irAMes={(p) => { setPeriodo(p); setPestana('mes'); }} />}
+        {pestana === 'config' && <VistaConfig res={res} pin={pin} onCambio={recargar} />}
+      </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Periodo
-              </label>
-              <input
-                type="month"
-                value={selectedPeriod.substring(0, 7)}
-                onChange={(e) => {
-                  const date = new Date(e.target.value + '-01');
-                  setSelectedPeriod(getPeriodKey(date));
-                }}
-                className="w-full px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+      {edicion && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-noche/95 backdrop-blur">
+          <div className="mx-auto max-w-lg px-4 py-6">
+            <h2 className="mb-1 font-display text-xl font-semibold">
+              {edicion.corrige ? 'Corregir' : 'Registrar'} {edicion.tipo === 'factura' ? `factura ${edicion.cuenta.proveedor}` : edicion.sub.nombre}
+            </h2>
+            <p className="mb-4 text-sm capitalize text-gris">{nombreMes(periodo)}</p>
+            {edicion.tipo === 'factura' ? (
+              <FormFactura pin={pin} nombre="" cuenta={edicion.cuenta} periodo={periodo} corrige={edicion.corrige} onListo={recargar} onCancelar={() => setEdicion(null)} />
+            ) : (
+              <FormLectura
+                pin={pin}
+                nombre=""
+                datos={res.datos}
+                cuenta={edicion.cuenta}
+                sub={edicion.sub}
+                periodo={periodo}
+                corrige={edicion.corrige}
+                onListo={recargar}
+                onCancelar={() => setEdicion(null)}
               />
-            </div>
+            )}
           </div>
         </div>
+      )}
+    </main>
+  );
+}
 
-        {selectedMeterGroup && selectedPeriod && (
+// ===========================================================================
+function SelectorMes({ periodo, setPeriodo }: { periodo: string; setPeriodo: (p: string) => void }) {
+  return (
+    <div className="glass flex items-center justify-between p-1.5">
+      <button className="flex h-11 w-11 items-center justify-center rounded-xl active:bg-white/10" onClick={() => setPeriodo(moverPeriodo(periodo, -1))} aria-label="Mes anterior">
+        <ChevronLeft />
+      </button>
+      <p className="font-display text-lg font-semibold capitalize">{nombreMes(periodo)}</p>
+      <button className="flex h-11 w-11 items-center justify-center rounded-xl active:bg-white/10" onClick={() => setPeriodo(moverPeriodo(periodo, 1))} aria-label="Mes siguiente">
+        <ChevronRight />
+      </button>
+    </div>
+  );
+}
+
+function Versiones<T extends { id: string; reemplaza_id: string | null; motivo_correccion: string | null; registrado_por: string; registrado_en: string }>({
+  filas,
+  id,
+  resumen,
+}: {
+  filas: T[];
+  id: string;
+  resumen: (f: T) => string;
+}) {
+  const cadena = historia(filas, id);
+  if (cadena.length < 2) return null;
+  return (
+    <details className="text-xs text-gris">
+      <summary className="cursor-pointer text-ambar">{cadena.length - 1} corrección(es): ver versiones</summary>
+      <ol className="mt-2 flex flex-col gap-1.5 border-l border-white/10 pl-3">
+        {cadena.map((v, i) => (
+          <li key={v.id} className={i === cadena.length - 1 ? 'text-crema' : 'line-through decoration-white/30'}>
+            <span className="no-underline">v{i + 1} · {fmtFechaHora(v.registrado_en)} · {v.registrado_por}</span>
+            <br />
+            {resumen(v)}
+            {v.motivo_correccion && <span className="block italic text-ambar-claro">Motivo: {v.motivo_correccion}</span>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+// ===========================================================================
+function VistaMes({
+  res,
+  periodo,
+  setPeriodo,
+  onEditar,
+}: {
+  res: Respuesta;
+  periodo: string;
+  setPeriodo: (p: string) => void;
+  onEditar: (e: Edicion) => void;
+}) {
+  const { datos, fotos } = res;
+  const calculos = useMemo(() => calcularMes(datos, periodo), [datos, periodo]);
+  const nombres = Object.fromEntries(datos.arrendatarios.map((a) => [a.id, a.nombre]));
+
+  const totales: Record<string, { total: number; completo: boolean }> = {};
+  for (const c of calculos)
+    for (const [id, p] of Object.entries(c.partes)) {
+      totales[id] ??= { total: 0, completo: true };
+      totales[id].total += p.total;
+      totales[id].completo &&= c.completo;
+    }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <SelectorMes periodo={periodo} setPeriodo={setPeriodo} />
+
+      <section className="grid gap-3 sm:grid-cols-2">
+        {datos.arrendatarios.map((a) => (
+          <div key={a.id} className="glass flex flex-col gap-2 p-4">
+            <p className="text-xs uppercase tracking-[0.18em] text-gris">{a.local}</p>
+            <p className="font-semibold">{a.nombre}</p>
+            <p className="font-display text-2xl font-semibold tabular-nums">{fmtCOP(totales[a.id]?.total ?? 0)}</p>
+            <p className="text-xs text-gris">{totales[a.id]?.completo ? 'Cálculo completo' : 'Faltan datos: el valor puede cambiar'}</p>
+            <Link href={`/admin/servicios/cobro?arrendatario=${a.id}&periodo=${periodo}`} className="btn-glass min-h-[44px] text-sm">
+              <Printer size={16} /> Cuenta de cobro
+            </Link>
+          </div>
+        ))}
+      </section>
+
+      {calculos.map((c) => (
+        <TarjetaCuenta key={c.cuenta.id} c={c} datos={datos} fotos={fotos} nombres={nombres} onEditar={onEditar} />
+      ))}
+    </div>
+  );
+}
+
+function TarjetaCuenta({
+  c,
+  datos,
+  fotos,
+  nombres,
+  onEditar,
+}: {
+  c: CalculoCuenta;
+  datos: Datos;
+  fotos: Record<string, string>;
+  nombres: Record<string, string>;
+  onEditar: (e: Edicion) => void;
+}) {
+  const { cuenta, factura } = c;
+  const u = cuenta.unidad;
+  return (
+    <section className="glass flex flex-col gap-4 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-lg font-semibold">
+          {NOMBRE_SERVICIO[cuenta.servicio]} · {cuenta.proveedor} <span className="text-sm font-normal text-gris">cuenta {cuenta.numero_cuenta}</span>
+        </h2>
+        <span className={`chip ${c.completo ? 'border-verde/60 text-[#7fd1ae]' : ''}`}>{c.completo ? 'Completo' : 'Incompleto'}</span>
+      </div>
+
+      {/* Factura */}
+      <div className="flex flex-col gap-2 rounded-xl bg-white/[0.03] p-3">
+        <p className="text-xs uppercase tracking-[0.18em] text-gris">Factura</p>
+        {factura ? (
           <>
-            {/* Sección 1: Subir lectura de COMMON (si aplica) */}
-            {hasCommon && (
-              <section className="mb-8 sm:mb-12">
-                <h2 className="text-xl sm:text-2xl font-semibold text-white mb-4 sm:mb-6">
-                  📊 Lectura de Áreas Comunes
-                </h2>
-                <div className="max-w-2xl">
-                  <MeterReadingForm
-                    meterGroup={selectedMeterGroup}
-                    unitCode="COMMON"
-                    currentPeriod={selectedPeriod}
-                  />
-                </div>
-              </section>
-            )}
-
-            {/* Sección 2: Subir factura y cargos */}
-            <section className="mb-8 sm:mb-12">
-              <h2 className="text-xl sm:text-2xl font-semibold text-white mb-4 sm:mb-6">
-                💵 Subir Factura
-              </h2>
-              <InvoiceUploadForm
-                meterGroup={selectedMeterGroup}
-                period={selectedPeriod}
-                onSuccess={loadReadingsAndInvoice}
+            <div className="flex gap-3">
+              <Evidencia
+                url={fotos[factura.foto_path]}
+                ruta={factura.foto_path}
+                titulo={`Factura ${cuenta.proveedor} ${cuenta.numero_cuenta}`}
+                detalle={[`Tomada: ${fmtFechaHora(factura.foto_tomada_en)}`, `Registrada: ${fmtFechaHora(factura.registrado_en)} · ${factura.registrado_por}`, `SHA-256: ${factura.foto_sha256 ?? '—'}`]}
               />
-            </section>
-
-            {/* Sección 3: Ver lecturas registradas */}
-            <section className="mb-8 sm:mb-12">
-              <h2 className="text-xl sm:text-2xl font-semibold text-white mb-4 sm:mb-6">
-                📋 Lecturas registradas - {formatPeriod(selectedPeriod)}
-              </h2>
-              {readings.length > 0 ? (
-                <div className="bg-gray-900 rounded-lg p-4 sm:p-6 border border-gray-800">
-                  <div className="space-y-3">
-                    {readings.map((reading) => (
-                      <div
-                        key={reading.id}
-                        className="bg-gray-800 rounded p-3 border border-gray-700"
-                      >
-                        <div className="flex justify-between items-center">
-                          <div>
-                            <span className="text-white font-medium">
-                              Lectura: {Number(reading.reading_value).toFixed(2)}
-                            </span>
-                          </div>
-                          <div className="text-sm text-gray-400">
-                            {new Date(reading.created_at).toLocaleDateString('es-CO')}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-gray-900 rounded-lg p-4 sm:p-6 border border-gray-800 text-gray-400">
-                  No hay lecturas registradas para este periodo
-                </div>
-              )}
-            </section>
-
-            {/* Sección 4: Botón calcular */}
-            <section>
-              <div className="bg-gray-900 rounded-lg p-4 sm:p-6 border border-gray-800">
-                <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-lg font-semibold text-white mb-2">
-                      🧮 Calcular y distribuir costos
-                    </h3>
-                    <p className="text-sm text-gray-400">
-                      {invoice
-                        ? 'Factura disponible. Verifica que todas las lecturas estén completas antes de calcular.'
-                        : 'Primero debes subir la factura para este periodo.'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleCalculate}
-                    disabled={!invoice || calculating || readings.length === 0}
-                    className="px-6 py-3 bg-green-600 hover:bg-green-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    {calculating ? 'Calculando...' : 'Calcular'}
-                  </button>
-                </div>
-
-                {message && (
-                  <div
-                    className={`p-3 rounded-lg mb-4 ${
-                      message.type === 'success'
-                        ? 'bg-green-900/50 border border-green-700 text-green-300'
-                        : 'bg-red-900/50 border border-red-700 text-red-300'
-                    }`}
-                  >
-                    {message.text}
-                  </div>
-                )}
-
-                {calculationResult && (
-                  <div className="mt-4 bg-gray-800 rounded-lg p-4 border border-gray-700">
-                    <h4 className="text-lg font-semibold text-white mb-3">
-                      Resultado del cálculo:
-                    </h4>
-                    <div className="space-y-2">
-                      {calculationResult.allocations?.map((allocation: any) => (
-                        <div
-                          key={allocation.id}
-                          className="flex justify-between items-center p-2 bg-gray-700 rounded"
-                        >
-                          <span className="text-gray-300">
-                            {allocation.unit?.name || 'Unidad'}
-                          </span>
-                          <span className="text-white font-semibold">
-                            {formatCurrency(Number(allocation.amount))}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    {calculationResult.consumptions && (
-                      <div className="mt-4 pt-4 border-t border-gray-700">
-                        <h5 className="text-sm font-medium text-gray-400 mb-2">Consumos:</h5>
-                        <div className="space-y-1 text-sm text-gray-300">
-                          {calculationResult.consumptions.map((c: any, idx: number) => (
-                            <div key={idx} className="flex justify-between">
-                              <span>Unidad {idx + 1}</span>
-                              <span>{Number(c.consumption).toFixed(2)}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {invoice && invoice.allocations && invoice.allocations.length > 0 && (
-                  <div className="mt-4 bg-gray-800 rounded-lg p-4 border border-gray-700">
-                    <h4 className="text-lg font-semibold text-white mb-3">
-                      Distribuciones guardadas:
-                    </h4>
-                    <div className="space-y-2">
-                      {invoice.allocations.map((allocation: any) => (
-                        <div
-                          key={allocation.id}
-                          className="flex justify-between items-center p-2 bg-gray-700 rounded"
-                        >
-                          <span className="text-gray-300">
-                            {allocation.unit?.name || 'Unidad'}
-                          </span>
-                          <span className="text-white font-semibold">
-                            {formatCurrency(Number(allocation.amount))}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </section>
+              <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                <dt className="text-gris">Total</dt>
+                <dd className="tabular-nums">{fmtCOP(factura.valor_total)}</dd>
+                <dt className="text-gris">Consumo</dt>
+                <dd className="tabular-nums">{fmtN(factura.consumo_total)} {u}</dd>
+                <dt className="text-gris">Periodo</dt>
+                <dd>{factura.periodo_desde ?? '?'} a {factura.periodo_hasta ?? '?'}</dd>
+                <dt className="text-gris">Vence</dt>
+                <dd>{factura.fecha_vencimiento ?? '—'}</dd>
+                {!!factura.aseo && (<><dt className="text-gris">Aseo</dt><dd className="tabular-nums">{fmtCOP(factura.aseo)}</dd></>)}
+                {!!factura.cargos_fijos && (<><dt className="text-gris">Cargos fijos</dt><dd className="tabular-nums">{fmtCOP(factura.cargos_fijos)}</dd></>)}
+              </dl>
+            </div>
+            {factura.notas && <p className="text-xs text-gris">Nota: {factura.notas}</p>}
+            <p className="text-xs text-gris">Registrada por {factura.registrado_por} · {fmtFechaHora(factura.registrado_en)}</p>
+            <Versiones filas={datos.facturas} id={factura.id} resumen={(f) => `${fmtCOP(f.valor_total)} · ${fmtN(f.consumo_total)} ${u}${f.aseo ? ` · aseo ${fmtCOP(f.aseo)}` : ''}`} />
+            <button className="self-start text-sm text-ambar" onClick={() => onEditar({ tipo: 'factura', cuenta, corrige: factura })}>
+              Corregir factura
+            </button>
           </>
+        ) : (
+          <button className="btn-glass self-start text-sm" onClick={() => onEditar({ tipo: 'factura', cuenta, corrige: null })}>
+            Registrar factura
+          </button>
         )}
       </div>
 
-      <WhatsAppButton />
-    </main>
+      {/* Lecturas */}
+      <div className="flex flex-col gap-2 rounded-xl bg-white/[0.03] p-3">
+        <p className="text-xs uppercase tracking-[0.18em] text-gris">Submedidores</p>
+        {c.lineas.map((l) => (
+          <div key={l.submedidor.id} className="flex flex-col gap-2 border-b border-white/[0.06] pb-2 last:border-0">
+            <div className="flex gap-3">
+              {l.lectura ? (
+                <Evidencia
+                  url={fotos[l.lectura.foto_path]}
+                  ruta={l.lectura.foto_path}
+                  titulo={l.submedidor.nombre}
+                  detalle={[`Tomada: ${fmtFechaHora(l.lectura.foto_tomada_en)}`, `Registrada: ${fmtFechaHora(l.lectura.registrado_en)} · ${l.lectura.registrado_por}`, `SHA-256: ${l.lectura.foto_sha256 ?? '—'}`]}
+                />
+              ) : (
+                <div className="h-20 w-20 shrink-0 rounded-xl bg-white/[0.06]" />
+              )}
+              <div className="flex-1 text-sm">
+                <p className="font-semibold">{l.submedidor.nombre}</p>
+                <p className="text-xs text-gris">{l.submedidor.arrendatario_id ? nombres[l.submedidor.arrendatario_id] : 'Área común / propietario'}</p>
+                {l.lectura ? (
+                  <>
+                    <p className="tabular-nums">
+                      {fmtN(l.anterior!)} → {fmtN(l.actual!)} = <b>{fmtN(l.consumo!)} {u}</b>
+                    </p>
+                    <p className="text-xs text-gris">
+                      Anterior: {l.anteriorOrigen === 'HISTORIAL' ? 'del mes anterior' : l.anteriorOrigen === 'INICIAL' ? 'lectura inicial' : 'escrita a mano (primera lectura)'}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-gris">Sin lectura</p>
+                )}
+              </div>
+            </div>
+            {l.lectura && (
+              <Versiones filas={datos.lecturas} id={l.lectura.id} resumen={(x) => `${fmtN(x.lectura_anterior)} → ${fmtN(x.lectura_actual)}`} />
+            )}
+            <button
+              className="self-start text-sm text-ambar"
+              onClick={() => onEditar({ tipo: 'lectura', cuenta, sub: l.submedidor, corrige: l.lectura })}
+            >
+              {l.lectura ? 'Corregir lectura' : 'Registrar lectura'}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Cálculo */}
+      {factura && c.precioUnitario !== null && (
+        <div className="overflow-x-auto rounded-xl bg-white/[0.03] p-3 text-sm">
+          <p className="mb-2 text-xs uppercase tracking-[0.18em] text-gris">Cálculo</p>
+          <table className="w-full tabular-nums [&_td:last-child]:whitespace-nowrap [&_td:last-child]:pl-3 [&_td:last-child]:align-top">
+            <tbody className="[&_td]:py-1 [&_td:last-child]:text-right">
+              <tr><td className="text-gris">Total factura</td><td>{fmtCOP(factura.valor_total)}</td></tr>
+              {!!factura.aseo && <tr><td className="text-gris">− Aseo</td><td>{fmtCOP(factura.aseo)}</td></tr>}
+              {!!factura.cargos_fijos && <tr><td className="text-gris">− Cargos fijos</td><td>{fmtCOP(factura.cargos_fijos)}</td></tr>}
+              <tr><td className="text-gris">= Valor del consumo</td><td>{fmtCOP(c.base)}</td></tr>
+              <tr>
+                <td className="text-gris">Precio por {u} ({c.precioOrigen === 'FACTURA' ? 'de la factura' : `${fmtCOP(c.base)} ÷ ${fmtN(factura.consumo_total)} ${u}`})</td>
+                <td>{fmtCOP(c.precioUnitario)} <span className="text-xs text-gris">({fmtN(c.precioUnitario, 2)})</span></td>
+              </tr>
+              <tr><td className="text-gris">Consumo submedidores / remanente</td><td>{fmtN(c.consumoSubmedidores)} / {fmtN(c.consumoRemanente)} {u}</td></tr>
+              {Object.entries(c.partes).map(([id, p]) => (
+                <tr key={id} className="border-t border-white/10">
+                  <td>
+                    <b>{nombres[id]}</b>
+                    <span className="block text-xs text-gris">
+                      {fmtN(p.consumo)} {u} × {fmtN(c.precioUnitario!, 2)} = {fmtCOP(p.valorConsumo)}
+                      {p.remanente ? ` · remanente ${fmtCOP(p.remanente)}` : ''}
+                      {p.fijos ? ` · fijos ${fmtCOP(p.fijos)}` : ''}
+                      {p.aseo ? ` · aseo ${fmtCOP(p.aseo)}` : ''}
+                    </span>
+                  </td>
+                  <td className="font-semibold">{fmtCOP(p.total)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-white/10"><td className="text-gris">Propietario (áreas comunes y resto)</td><td>{fmtCOP(c.propietario)}</td></tr>
+            </tbody>
+          </table>
+          {c.regla && (
+            <p className="mt-2 text-xs text-gris">
+              Regla: remanente {describirReparto(c.regla.remanente, nombres)}; cargos fijos {describirReparto(c.regla.fijos, nombres)}; aseo{' '}
+              {describirReparto(c.regla.aseo as Reparto, nombres)}.
+            </p>
+          )}
+        </div>
+      )}
+      {(c.faltan.length > 0 || c.avisos.length > 0) && (
+        <ul className="flex flex-col gap-1 text-xs">
+          {c.faltan.map((f) => <li key={f} className="text-gris">• Falta: {f}</li>)}
+          {c.avisos.map((a) => <li key={a} className="text-ambar-claro">⚠ {a}</li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ===========================================================================
+function VistaSaldo({ res, pin, onCambio }: { res: Respuesta; pin: string; onCambio: () => void }) {
+  const { datos, fotos } = res;
+  const [arrId, setArrId] = useState(datos.arrendatarios[0]?.id ?? '');
+  const saldo = useMemo(() => saldoArrendatario(datos, arrId), [datos, arrId]);
+  const [corrigiendo, setCorrigiendo] = useState<Pago | null>(null);
+  const arr = datos.arrendatarios.find((a) => a.id === arrId);
+  if (!arr) return <p className="text-gris">No hay arrendatarios.</p>;
+
+  return (
+    <div className="flex flex-col gap-5">
+      {datos.arrendatarios.length > 1 && (
+        <select className="input" value={arrId} onChange={(e) => setArrId(e.target.value)}>
+          {datos.arrendatarios.map((a) => <option key={a.id} value={a.id}>{a.local} · {a.nombre}</option>)}
+        </select>
+      )}
+      <section className="grid grid-cols-3 gap-3">
+        {[
+          ['Cobrado', saldo.cargos],
+          ['Pagado', saldo.abonos],
+          [saldo.saldo >= 0 ? 'Debe' : 'Saldo a favor', Math.abs(saldo.saldo)],
+        ].map(([t, v]) => (
+          <div key={t as string} className="glass p-3">
+            <p className="text-xs text-gris">{t}</p>
+            <p className="font-display text-lg font-semibold tabular-nums sm:text-2xl">{fmtCOP(v as number)}</p>
+          </div>
+        ))}
+      </section>
+      {saldo.pendientes > 0 && <p className="text-xs text-ambar-claro">⚠ {saldo.pendientes} cuenta(s)-mes con datos incompletos no suman al cobro.</p>}
+
+      <section className="glass overflow-x-auto p-3">
+        <table className="w-full min-w-[520px] text-sm tabular-nums">
+          <thead className="text-left text-xs text-gris">
+            <tr><th className="py-1">Mes</th><th>Concepto</th><th className="text-right">Cargo</th><th className="text-right">Abono</th><th className="text-right">Saldo</th></tr>
+          </thead>
+          <tbody>
+            {saldo.movimientos.reduce<{ filas: JSX.Element[]; acum: number }>(
+              (acc, m, i) => {
+                acc.acum += m.cargo - m.abono;
+                acc.filas.push(
+                  <tr key={i} className={`border-t border-white/[0.06] ${m.completo ? '' : 'text-gris'}`}>
+                    <td className="py-1.5 capitalize">{nombreMes(m.periodo)}</td>
+                    <td>
+                      {m.concepto}
+                      {m.pago && (
+                        <span className="ml-2 inline-flex items-center gap-2">
+                          {m.pago.foto_path && (
+                            <Evidencia url={fotos[m.pago.foto_path]} ruta={m.pago.foto_path} titulo={`Comprobante ${m.pago.fecha}`} tamano="h-8 w-8" />
+                          )}
+                          <button className="text-xs text-ambar" onClick={() => setCorrigiendo(m.pago!)}>corregir</button>
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-right">{m.cargo ? fmtCOP(m.cargo) : ''}</td>
+                    <td className="text-right">{m.abono ? fmtCOP(m.abono) : ''}</td>
+                    <td className="text-right">{fmtCOP(acc.acum)}</td>
+                  </tr>
+                );
+                return acc;
+              },
+              { filas: [], acum: 0 }
+            ).filas}
+            {!saldo.movimientos.length && <tr><td colSpan={5} className="py-3 text-center text-gris">Sin movimientos todavía.</td></tr>}
+          </tbody>
+        </table>
+      </section>
+
+      <FormPago key={corrigiendo?.id ?? 'nuevo'} pin={pin} datos={datos} arrendatarioId={arr.id} corrige={corrigiendo} onListo={() => { setCorrigiendo(null); onCambio(); }} onCancelar={corrigiendo ? () => setCorrigiendo(null) : undefined} />
+    </div>
+  );
+}
+
+function FormPago({
+  pin,
+  datos,
+  arrendatarioId,
+  corrige,
+  onListo,
+  onCancelar,
+}: {
+  pin: string;
+  datos: Datos;
+  arrendatarioId: string;
+  corrige: Pago | null;
+  onListo: () => void;
+  onCancelar?: () => void;
+}) {
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const [f, setF] = useState({
+    tipo: corrige?.tipo ?? 'ABONO',
+    fecha: corrige?.fecha ?? hoy,
+    valor: corrige ? String(corrige.valor) : '',
+    periodo: corrige?.periodo ?? periodoDe(new Date()),
+    medio: corrige?.medio ?? 'Transferencia Bancolombia',
+    referencia: corrige?.referencia ?? '',
+    factura_id: corrige?.factura_id ?? '',
+    notas: corrige?.notas ?? '',
+  });
+  const [foto, setFoto] = useState<FotoLista | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [err, setErr] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const facturas = vigentes(datos.facturas).sort((a, b) => b.periodo.localeCompare(a.periodo));
+  const cuentaDe = (id: string) => datos.cuentas.find((c) => c.id === id);
+
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErr('');
+    setEnviando(true);
+    try {
+      const fd = new FormData();
+      fd.set('arrendatario_id', arrendatarioId);
+      Object.entries(f).forEach(([k, v]) => fd.set(k, v));
+      if (foto) fd.set('foto', foto.archivo);
+      if (corrige) {
+        fd.set('reemplaza_id', corrige.id);
+        fd.set('motivo_correccion', motivo);
+      }
+      await api(pin, '', '/api/servicios/pago', { method: 'POST', body: fd });
+      onListo();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Error');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <form onSubmit={enviar} className="glass flex flex-col gap-4 p-4">
+      <h2 className="font-display text-lg font-semibold">{corrige ? 'Corregir o anular pago' : 'Registrar pago'}</h2>
+      <Campo label="Tipo">
+        <select className="input" value={f.tipo} onChange={set('tipo')}>
+          <option value="ABONO">Pago al propietario (transferencia, efectivo)</option>
+          <option value="PAGO_FACTURA">Pagó la factura completa directo a la empresa</option>
+        </select>
+      </Campo>
+      {f.tipo === 'PAGO_FACTURA' && (
+        <Campo label="Factura que pagó" ayuda="Se le abona el valor pagado; queda debiendo solo su parte.">
+          <select
+            className="input"
+            value={f.factura_id}
+            onChange={(e) => {
+              const fa = facturas.find((x) => x.id === e.target.value);
+              setF({ ...f, factura_id: e.target.value, valor: fa ? String(fa.valor_total) : f.valor, periodo: fa?.periodo ?? f.periodo });
+            }}
+            required
+          >
+            <option value="">Elige…</option>
+            {facturas.map((fa) => (
+              <option key={fa.id} value={fa.id}>
+                {nombreMes(fa.periodo)} · {cuentaDe(fa.cuenta_id)?.proveedor} · {fmtCOP(fa.valor_total)}
+              </option>
+            ))}
+          </select>
+        </Campo>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <Campo label="Fecha del pago"><input className="input" type="date" value={f.fecha} onChange={set('fecha')} required /></Campo>
+        <Campo label={corrige ? 'Valor ($) · 0 = anular' : 'Valor ($)'}><input className="input" inputMode="decimal" value={f.valor} onChange={set('valor')} required /></Campo>
+      </div>
+      <Campo label="Mes que paga">
+        <input className="input" type="month" value={f.periodo.slice(0, 7)} onChange={(e) => setF({ ...f, periodo: e.target.value ? `${e.target.value}-01` : '' })} />
+      </Campo>
+      <div className="grid grid-cols-2 gap-3">
+        <Campo label="Medio"><input className="input" value={f.medio} onChange={set('medio')} /></Campo>
+        <Campo label="Referencia"><input className="input" value={f.referencia} onChange={set('referencia')} /></Campo>
+      </div>
+      <FotoInput etiqueta={`Comprobante de pago · ${f.fecha}`} texto="Foto del comprobante" permitirPdf valor={foto} onChange={setFoto} existente={corrige?.foto_path} />
+      <Campo label="Notas"><textarea className="input min-h-[60px] py-3" value={f.notas} onChange={set('notas')} /></Campo>
+      {corrige && (
+        <Campo label="Motivo de la corrección"><textarea className="input min-h-[60px] py-3" value={motivo} onChange={(e) => setMotivo(e.target.value)} required /></Campo>
+      )}
+      {err && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-200" role="alert">{err}</p>}
+      <button className="btn-ambar" disabled={enviando}>{enviando ? 'Guardando…' : corrige ? 'Guardar corrección' : 'Registrar pago'}</button>
+      {onCancelar && <button type="button" className="btn-glass" onClick={onCancelar}>Cancelar</button>}
+    </form>
+  );
+}
+
+// ===========================================================================
+function VistaHistorial({ res, irAMes }: { res: Respuesta; irAMes: (p: string) => void }) {
+  const { datos, auditoria } = res;
+  const periodos = periodosConDatos(datos).reverse();
+  const nombres = Object.fromEntries(datos.arrendatarios.map((a) => [a.id, a.nombre]));
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="glass overflow-x-auto p-3">
+        <h2 className="mb-2 font-display text-lg font-semibold">Por mes</h2>
+        <table className="w-full min-w-[520px] text-sm tabular-nums">
+          <thead className="text-left text-xs text-gris">
+            <tr>
+              <th className="py-1">Mes</th>
+              {datos.cuentas.map((c) => <th key={c.id}>{c.proveedor}</th>)}
+              <th className="text-right">Total arrendatarios</th>
+            </tr>
+          </thead>
+          <tbody>
+            {periodos.map((p) => {
+              const cs = calcularMes(datos, p);
+              const total = cs.reduce((s, c) => s + Object.values(c.partes).reduce((a, x) => a + x.total, 0), 0);
+              return (
+                <tr key={p} className="cursor-pointer border-t border-white/[0.06] hover:bg-white/[0.03]" onClick={() => irAMes(p)}>
+                  <td className="py-1.5 capitalize text-ambar">{nombreMes(p)}</td>
+                  {cs.map((c) => (
+                    <td key={c.cuenta.id} className={c.completo ? '' : 'text-gris'}>
+                      {c.completo ? fmtCOP(Object.values(c.partes).reduce((a, x) => a + x.total, 0)) : 'incompleto'}
+                    </td>
+                  ))}
+                  <td className="text-right">{fmtCOP(total)}</td>
+                </tr>
+              );
+            })}
+            {!periodos.length && <tr><td colSpan={9} className="py-3 text-center text-gris">Todavía no hay meses registrados.</td></tr>}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="glass p-3">
+        <h2 className="mb-1 font-display text-lg font-semibold">Auditoría</h2>
+        <p className="mb-3 text-xs text-gris">Cada registro, corrección y cambio de configuración, con lo que había antes. Nada se borra.</p>
+        <ol className="flex flex-col gap-2 text-sm">
+          {auditoria.map((a) => (
+            <li key={a.id} className="border-t border-white/[0.06] pt-2">
+              <p>
+                <span className={`chip mr-2 ${a.accion === 'CORREGIR' ? 'border-ambar/60 text-ambar' : ''}`}>{a.accion}</span>
+                {etiquetaTabla(a.tabla)} · <span className="text-gris">{a.actor} · {fmtFechaHora(a.en)}</span>
+              </p>
+              <details className="mt-1 text-xs text-gris">
+                <summary className="cursor-pointer">Ver datos</summary>
+                <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2">
+                  {a.antes ? `ANTES:\n${JSON.stringify(a.antes, null, 1)}\n\n` : ''}DESPUÉS:{'\n'}{JSON.stringify(a.despues, null, 1)}
+                </pre>
+              </details>
+            </li>
+          ))}
+          {!auditoria.length && <li className="text-gris">Sin movimientos.</li>}
+        </ol>
+      </section>
+      <p className="text-xs text-gris">Arrendatarios: {Object.values(nombres).join(', ')}</p>
+    </div>
+  );
+}
+
+const etiquetaTabla = (t: string) =>
+  ({ sp_facturas: 'Factura', sp_lecturas: 'Lectura', sp_pagos: 'Pago', sp_reglas: 'Regla de reparto', sp_submedidores: 'Submedidor' })[t] ?? t;
+
+// ===========================================================================
+function VistaConfig({ res, pin, onCambio }: { res: Respuesta; pin: string; onCambio: () => void }) {
+  const { datos } = res;
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-sm text-gris">
+        Los cambios no borran nada: una regla nueva rige desde el mes que elijas y los meses anteriores se siguen calculando con la regla que tenían.
+      </p>
+      {[...datos.cuentas].sort((a, b) => a.orden - b.orden).map((c) => (
+        <ConfigCuenta key={c.id} cuenta={c} datos={datos} pin={pin} onCambio={onCambio} />
+      ))}
+    </div>
+  );
+}
+
+function RepartoInput({ valor, onChange, arrendatarios }: { valor: Reparto; onChange: (r: Reparto) => void; arrendatarios: { id: string; nombre: string }[] }) {
+  const modo = typeof valor === 'string' ? valor : 'PORCENTAJE';
+  return (
+    <div className="flex flex-col gap-2">
+      <select
+        className="input"
+        value={modo}
+        onChange={(e) => onChange(e.target.value === 'PORCENTAJE' ? Object.fromEntries(arrendatarios.map((a) => [a.id, 50])) : (e.target.value as Reparto))}
+      >
+        <option value="PROPIETARIO">Lo asume el propietario</option>
+        <option value="PROPORCIONAL">En proporción al consumo</option>
+        <option value="IGUAL">Por partes iguales (arrendatarios y propietario)</option>
+        <option value="PORCENTAJE">Porcentaje fijo</option>
+      </select>
+      {typeof valor === 'object' &&
+        arrendatarios.map((a) => (
+          <label key={a.id} className="flex items-center gap-2 text-sm">
+            <span className="flex-1">{a.nombre}</span>
+            <input className="input w-24" inputMode="decimal" value={valor[a.id] ?? 0} onChange={(e) => onChange({ ...valor, [a.id]: Number(e.target.value) || 0 })} />%
+          </label>
+        ))}
+    </div>
+  );
+}
+
+function ConfigCuenta({ cuenta, datos, pin, onCambio }: { cuenta: Cuenta; datos: Datos; pin: string; onCambio: () => void }) {
+  const actual = reglaVigente(datos, cuenta.id, '9999-12-01');
+  const subs = datos.submedidores.filter((s) => s.cuenta_id === cuenta.id);
+  const arrs = datos.arrendatarios.filter((a) => subs.some((s) => s.arrendatario_id === a.id));
+  const nombres = Object.fromEntries(datos.arrendatarios.map((a) => [a.id, a.nombre]));
+  const [regla, setRegla] = useState(actual?.regla ?? { aseo: {}, fijos: 'PROPIETARIO' as Reparto, remanente: 'PROPIETARIO' as Reparto });
+  const [desde, setDesde] = useState(periodoDe(new Date()).slice(0, 7));
+  const [nota, setNota] = useState('');
+  const [sub, setSub] = useState({ nombre: '', arrendatario_id: '', serial: '', lectura_inicial: '' });
+  const [msg, setMsg] = useState('');
+
+  const enviar = async (body: unknown) => {
+    setMsg('');
+    try {
+      await api(pin, '', '/api/servicios/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      onCambio();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Error');
+    }
+  };
+
+  return (
+    <section className="glass flex flex-col gap-4 p-4">
+      <h2 className="font-display text-lg font-semibold">
+        {NOMBRE_SERVICIO[cuenta.servicio]} · {cuenta.proveedor} <span className="text-sm font-normal text-gris">cuenta {cuenta.numero_cuenta}</span>
+      </h2>
+      {actual && (
+        <p className="text-sm text-gris">
+          Regla actual (desde {nombreMes(actual.vigente_desde)}): remanente {describirReparto(actual.regla.remanente, nombres)}; fijos{' '}
+          {describirReparto(actual.regla.fijos, nombres)}; aseo {describirReparto(actual.regla.aseo as Reparto, nombres)}.
+        </p>
+      )}
+      <details>
+        <summary className="cursor-pointer text-sm text-ambar">Cambiar regla de reparto</summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <Campo label="Rige desde el mes"><input className="input" type="month" value={desde} onChange={(e) => setDesde(e.target.value)} /></Campo>
+          <Campo label="Remanente (áreas comunes y diferencia de precio)"><RepartoInput valor={regla.remanente} onChange={(r) => setRegla({ ...regla, remanente: r })} arrendatarios={arrs} /></Campo>
+          <Campo label="Cargos fijos"><RepartoInput valor={regla.fijos} onChange={(r) => setRegla({ ...regla, fijos: r })} arrendatarios={arrs} /></Campo>
+          <Campo label="Aseo (% de cada arrendatario)">
+            <div className="flex flex-col gap-2">
+              {arrs.map((a) => (
+                <label key={a.id} className="flex items-center gap-2 text-sm">
+                  <span className="flex-1">{a.nombre}</span>
+                  <input className="input w-24" inputMode="decimal" value={regla.aseo[a.id] ?? 0} onChange={(e) => setRegla({ ...regla, aseo: { ...regla.aseo, [a.id]: Number(e.target.value) || 0 } })} />%
+                </label>
+              ))}
+            </div>
+          </Campo>
+          <Campo label="Nota (por qué cambia)"><input className="input" value={nota} onChange={(e) => setNota(e.target.value)} /></Campo>
+          <button className="btn-ambar" onClick={() => enviar({ tipo: 'regla', cuenta_id: cuenta.id, vigente_desde: `${desde}-01`, regla, nota })}>Guardar regla</button>
+        </div>
+      </details>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-xs uppercase tracking-[0.18em] text-gris">Submedidores</p>
+        {subs.map((s) => (
+          <p key={s.id} className="text-sm">
+            {s.nombre} <span className="text-gris">· {s.arrendatario_id ? nombres[s.arrendatario_id] : 'área común / propietario'}{s.serial ? ` · serial ${s.serial}` : ''}{s.lectura_inicial !== null ? ` · inicial ${fmtN(s.lectura_inicial)}` : ''}</span>
+          </p>
+        ))}
+        <details>
+          <summary className="cursor-pointer text-sm text-ambar">Agregar submedidor</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <Campo label="Nombre"><input className="input" value={sub.nombre} onChange={(e) => setSub({ ...sub, nombre: e.target.value })} placeholder="Ej: Áreas comunes (energía)" /></Campo>
+            <Campo label="¿De quién es?">
+              <select className="input" value={sub.arrendatario_id} onChange={(e) => setSub({ ...sub, arrendatario_id: e.target.value })}>
+                <option value="">Área común / propietario</option>
+                {datos.arrendatarios.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
+              </select>
+            </Campo>
+            <div className="grid grid-cols-2 gap-3">
+              <Campo label="Serial"><input className="input" value={sub.serial} onChange={(e) => setSub({ ...sub, serial: e.target.value })} /></Campo>
+              <Campo label={`Lectura inicial (${cuenta.unidad})`}><input className="input" inputMode="decimal" value={sub.lectura_inicial} onChange={(e) => setSub({ ...sub, lectura_inicial: e.target.value.replace(',', '.') })} /></Campo>
+            </div>
+            <button className="btn-glass" onClick={() => enviar({ tipo: 'submedidor', cuenta_id: cuenta.id, ...sub })}>Agregar</button>
+          </div>
+        </details>
+      </div>
+      {msg && <p className="text-sm text-red-300" role="alert">{msg}</p>}
+    </section>
   );
 }
