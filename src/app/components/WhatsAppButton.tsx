@@ -1,10 +1,12 @@
 'use client';
 
 import { useAnalytics } from '../../hooks/useAnalytics';
+import { useLang } from '@/components/i18n/LangProvider';
 
 const WhatsAppButton = () => {
   const phoneNumber = "573113463082"; // Número real de WhatsApp
-  const message = "Hola, quisiera rentar un apartaestudio en Bogotá.";
+  const { t } = useLang();
+  const message = t("Hola, quisiera rentar un apartaestudio en Bogotá.", "Hi, I'd like to rent a studio in Bogotá.");
   const { trackWhatsAppClick } = useAnalytics();
 
   const handleClick = () => {
@@ -19,7 +21,7 @@ const WhatsAppButton = () => {
     <button
       onClick={handleClick}
       className="fixed bottom-24 md:bottom-8 right-4 sm:right-6 md:right-8 bg-green-500 text-white p-3 sm:p-4 rounded-full shadow-lg hover:bg-green-600 transition-all duration-300 hover:scale-110 z-50"
-      aria-label="Contactar por WhatsApp"
+      aria-label={t('Contactar por WhatsApp', 'Contact us on WhatsApp')}
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"

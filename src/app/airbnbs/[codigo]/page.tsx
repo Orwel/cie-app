@@ -6,26 +6,24 @@ import { ArrowLeft, ArrowUpRight, Bath, BedDouble, Star, Users } from 'lucide-re
 import AppShell from '@/components/shell/AppShell';
 import WhatsAppButton from '../../components/WhatsAppButton';
 import Compartir from '@/components/blog/Compartir';
-import { AIRBNBS, ANFITRIONA, airbnbUrl, buscarLoftPorSlug, nombreCama, slugLoft, tituloSinCodigo } from '@/data/airbnbs';
+import { ANFITRIONA, airbnbUrl, buscarLoftPorSlug, nombreCama, slugLoft, tituloSinCodigo } from '@/data/airbnbs';
 import { ARTICULOS } from '@/data/blog';
 import { getAirbnbs, type AirbnbVista } from '@/lib/airbnb-live';
 import { foto } from '@/lib/fotos';
 import { seo } from '@/lib/seo';
+import { t as tr, traducir } from '@/lib/i18n';
+import { getLang } from '@/lib/i18n-server';
 import { SITE_URL, urlAbsoluta, whatsappUrl } from '@/lib/site';
 
 type Props = { params: { codigo: string } };
 
-// Las fotos y datos de Airbnb se refrescan cada 6 horas.
-export const revalidate = 21600;
-export const dynamicParams = false;
+// Se pinta en cada visita para respetar el idioma elegido (cookie `lang`).
+export const dynamic = 'force-dynamic';
 
-export function generateStaticParams() {
-  return AIRBNBS.map((a) => ({ codigo: slugLoft(a) }));
-}
 
-async function cargar(slug: string): Promise<{ loft: AirbnbVista; todos: AirbnbVista[] } | null> {
+async function cargar(slug: string, lang: 'es' | 'en' = 'es'): Promise<{ loft: AirbnbVista; todos: AirbnbVista[] } | null> {
   if (!buscarLoftPorSlug(slug)) return null;
-  const todos = await getAirbnbs();
+  const todos = await getAirbnbs(lang);
   const loft = todos.find((a) => slugLoft(a) === slug);
   return loft ? { loft, todos } : null;
 }
@@ -56,7 +54,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function LoftPage({ params }: Props) {
-  const datos = await cargar(params.codigo);
+  const lang = getLang();
+  const t = (es: string, en: string) => tr(lang, es, en);
+  const datos = await cargar(params.codigo, lang);
   if (!datos) notFound();
   const { loft: l, todos } = datos;
   const nombre = `Loft ${l.codigo}`;
@@ -89,26 +89,26 @@ export default async function LoftPage({ params }: Props) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="mx-auto max-w-5xl px-4 pb-16 pt-6 sm:px-6 lg:pt-10">
         <Link href="/airbnbs" className="inline-flex items-center gap-1.5 text-sm text-gris hover:text-crema">
-          <ArrowLeft size={16} aria-hidden /> Todos los lofts
+          <ArrowLeft size={16} aria-hidden /> {t('Todos los lofts', 'All lofts')}
         </Link>
 
         <header className="mt-5 flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="chip border-ambar/50 text-ambar">{nombre}</span>
-            {l.piso ? <span className="chip">Piso {l.piso}</span> : null}
+            {l.piso ? <span className="chip">{t('Piso', 'Floor')} {l.piso}</span> : null}
             <span className="chip">{l.zona}</span>
             {l.calificacion ? (
               <span className="chip">
                 <Star size={13} className="fill-ambar text-ambar" aria-hidden />
-                <strong className="text-crema">{coma(l.calificacion)}</strong> · {l.resenas} reseñas
+                <strong className="text-crema">{lang === 'en' ? l.calificacion : coma(l.calificacion)}</strong> · {l.resenas} {t('reseñas', 'reviews')}
               </span>
             ) : (
-              <span className="chip text-ambar">Nuevo</span>
+              <span className="chip text-ambar">{t('Nuevo', 'New')}</span>
             )}
           </div>
           <h1 className="font-display text-[34px] font-semibold leading-[1.08] tracking-tight sm:text-5xl">{titulo}</h1>
           <p className="max-w-2xl text-[17px] leading-relaxed text-gris">
-            Apartaestudio amoblado en Chapinero, Bogotá, cerca de la Zona T. {l.resumen}
+            {t('Apartaestudio amoblado en Chapinero, Bogotá, cerca de la Zona T.', 'Furnished studio in Chapinero, Bogotá, near the Zona T.')} {l.resumen}
           </p>
         </header>
 
@@ -123,7 +123,7 @@ export default async function LoftPage({ params }: Props) {
               >
                 <Image
                   src={foto(f, i === 0 ? 1200 : 480)}
-                  alt={`${nombre}, foto ${i + 1}`}
+                  alt={`${nombre}, ${t('foto', 'photo')} ${i + 1}`}
                   fill
                   unoptimized
                   sizes={i === 0 ? '(min-width: 640px) 50vw, 100vw' : '25vw'}
@@ -138,23 +138,23 @@ export default async function LoftPage({ params }: Props) {
         <div className="mt-6 grid grid-cols-3 gap-3">
           <div className="glass flex flex-col gap-1 p-4">
             <Users size={20} className="text-ambar" aria-hidden />
-            <span className="text-sm text-gris">Huéspedes</span>
+            <span className="text-sm text-gris">{t('Huéspedes', 'Guests')}</span>
             <strong className="font-display text-lg">{l.huespedes}</strong>
           </div>
           <div className="glass flex flex-col gap-1 p-4">
             <BedDouble size={20} className="text-ambar" aria-hidden />
-            <span className="text-sm text-gris">Cama</span>
-            <strong className="font-display text-lg">{nombreCama(l).split(' · ')[0]}</strong>
+            <span className="text-sm text-gris">{t('Cama', 'Bed')}</span>
+            <strong className="font-display text-lg">{nombreCama(l, lang).split(' · ')[0]}</strong>
           </div>
           <div className="glass flex flex-col gap-1 p-4">
             <Bath size={20} className="text-ambar" aria-hidden />
-            <span className="text-sm text-gris">Baños</span>
+            <span className="text-sm text-gris">{t('Baños', 'Bathrooms')}</span>
             <strong className="font-display text-lg">{l.banos}</strong>
           </div>
         </div>
 
         <ul className="mt-5 flex flex-wrap gap-2">
-          {[...l.destacados, 'Cocina', 'Wifi', 'Zona de trabajo', ...(l.balcon ? ['Balcón'] : [])]
+          {[...l.destacados, ...['Cocina', 'Wifi', 'Zona de trabajo', ...(l.balcon ? ['Balcón'] : [])].map((d) => traducir(lang, d))]
             .filter((v, i, arr) => arr.indexOf(v) === i)
             .map((d) => (
               <li key={d} className="chip">
@@ -165,27 +165,31 @@ export default async function LoftPage({ params }: Props) {
 
         <div className="mt-7 flex flex-wrap gap-3">
           <a href={airbnbUrl(l.airbnbId)} target="_blank" rel="noopener" className="btn-ambar">
-            Reservar en Airbnb <ArrowUpRight size={18} aria-hidden />
+            {t('Reservar en Airbnb', 'Book on Airbnb')} <ArrowUpRight size={18} aria-hidden />
           </a>
           <a
-            href={whatsappUrl(`Hola, me interesa el ${nombre} (${titulo}) de Cielocanto. ¿Tienen disponibilidad?`)}
+            href={whatsappUrl(
+              lang === 'en'
+                ? `Hi, I'm interested in ${nombre} (${titulo}) at Cielocanto. Is it available?`
+                : `Hola, me interesa el ${nombre} (${titulo}) de Cielocanto. ¿Tienen disponibilidad?`
+            )}
             target="_blank"
             rel="noopener"
             className="btn-glass"
           >
-            Estadía larga: escríbenos
+            {t('Estadía larga: escríbenos', 'Long stay? Message us')}
           </a>
         </div>
         <p className="mt-3 text-sm text-gris">
-          Anfitriona: {ANFITRIONA.nombre} · {ANFITRIONA.respuesta.toLowerCase()}.
+          {t('Anfitriona', 'Host')}: {ANFITRIONA.nombre} · {t(ANFITRIONA.respuesta.toLowerCase(), 'usually replies within an hour')}.
         </p>
 
         <div className="mt-8">
-          <Compartir url={url} texto={`${nombre} en Chapinero: ${titulo}`} />
+          <Compartir url={url} texto={`${nombre} ${t('en', 'in')} Chapinero: ${titulo}`} />
         </div>
 
         <section className="mt-12">
-          <h2 className="font-display text-xl font-semibold">Otros lofts</h2>
+          <h2 className="font-display text-xl font-semibold">{t('Otros lofts', 'Other lofts')}</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {otros.map((o) => (
               <Link key={o.codigo} href={`/airbnbs/${slugLoft(o)}`} className="glass flex flex-col gap-1 p-4 hover:border-ambar/40">
@@ -197,7 +201,7 @@ export default async function LoftPage({ params }: Props) {
         </section>
 
         <section className="mt-12">
-          <h2 className="font-display text-xl font-semibold">Antes de llegar</h2>
+          <h2 className="font-display text-xl font-semibold">{t('Antes de llegar', 'Before you arrive (in Spanish)')}</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {ARTICULOS.slice(0, 3).map((a) => (
               <Link key={a.slug} href={`/blog/${a.slug}`} className="glass flex flex-col gap-2 p-4 hover:border-ambar/40">

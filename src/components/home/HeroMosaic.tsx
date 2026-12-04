@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { foto } from '@/lib/fotos';
+import { useLang } from '@/components/i18n/LangProvider';
 
 interface Item {
   codigo: string;
@@ -17,6 +18,7 @@ const MARCOS = [
 
 /** Collage de fotos reales que rota entre los lofts y responde al cursor. */
 export default function HeroMosaic({ items }: { items: Item[] }) {
+  const { t } = useLang();
   const [paso, setPaso] = useState(0);
   const caja = useRef<HTMLDivElement>(null);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
@@ -62,7 +64,7 @@ export default function HeroMosaic({ items }: { items: Item[] }) {
             href="#lofts"
             className={`absolute overflow-hidden rounded-3xl border border-white/10 shadow-[0_30px_60px_-20px_rgba(0,0,0,.8)] transition-transform duration-300 ease-out ${marco}`}
             style={{ transform: `translate(${tilt.x * prof}px, ${tilt.y * prof}px)` }}
-            aria-label={`Ver loft ${item.codigo}`}
+            aria-label={`${t('Ver loft', 'See loft')} ${item.codigo}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img

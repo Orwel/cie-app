@@ -8,6 +8,8 @@ import WhatsAppButton from './components/WhatsAppButton';
 import { ANFITRIONA } from '@/data/airbnbs';
 import { ARTICULOS } from '@/data/blog';
 import { getAirbnbs } from '@/lib/airbnb-live';
+import { t as tr } from '@/lib/i18n';
+import { getLang } from '@/lib/i18n-server';
 import { ogPath, seo } from '@/lib/seo';
 import { SITE_URL, WHATSAPP, urlAbsoluta } from '@/lib/site';
 
@@ -50,7 +52,10 @@ const JSON_LD = {
 const coma = (n: number) => n.toString().replace('.', ',');
 
 export default async function Home() {
-  const lofts = await getAirbnbs();
+  const lang = getLang();
+  const t = (es: string, en: string) => tr(lang, es, en);
+  const lofts = await getAirbnbs(lang);
+  const num = (n: number) => (lang === 'en' ? n.toString() : coma(n));
   const conBalcon = lofts.filter((l) => l.balcon).length;
 
   return (
@@ -61,35 +66,45 @@ export default async function Home() {
         <div className="order-2 flex flex-col gap-6 lg:order-1">
           <p className="text-[12px] uppercase tracking-[0.3em] text-gris">Chapinero · Bogotá</p>
           <h1 className="font-display text-[42px] font-semibold leading-[1] tracking-tight sm:text-6xl">
-            {lofts.length} apartaestudios a pasos de la <span className="text-ambar">Zona T</span>.
+            {lang === 'en' ? (
+              <>
+                {lofts.length} studios steps from the <span className="text-ambar">Zona T</span>.
+              </>
+            ) : (
+              <>
+                {lofts.length} apartaestudios a pasos de la <span className="text-ambar">Zona T</span>.
+              </>
+            )}
           </h1>
           <p className="max-w-xl text-[17px] leading-relaxed text-gris">
-            Estudios en edificios antiguos remodelados, con cocina equipada, espacio de trabajo y wifi, a 5 minutos a
-            pie de Atlantis Plaza. Sencillos, limpios y a buen precio, para una semana o para varios meses.
+            {t(
+              'Estudios en edificios antiguos remodelados, con cocina equipada, espacio de trabajo y wifi, a 5 minutos a pie de Atlantis Plaza. Sencillos, limpios y a buen precio, para una semana o para varios meses.',
+              'Studios in renovated classic buildings, with a fully equipped kitchen, workspace and wifi, a 5-minute walk from Atlantis Plaza. Simple, clean and well priced, for a week or for several months.'
+            )}
           </p>
           <dl className="grid max-w-md grid-cols-3 gap-3">
             <div className="glass p-3">
-              <dt className="text-xs text-gris">Calificación</dt>
+              <dt className="text-xs text-gris">{t('Calificación', 'Rating')}</dt>
               <dd className="mt-1 flex items-center gap-1 font-display text-xl font-semibold">
                 <Star size={16} className="fill-ambar text-ambar" aria-hidden />
-                {coma(ANFITRIONA.calificacion)}
+                {num(ANFITRIONA.calificacion)}
               </dd>
             </div>
             <div className="glass p-3">
-              <dt className="text-xs text-gris">Reseñas</dt>
+              <dt className="text-xs text-gris">{t('Reseñas', 'Reviews')}</dt>
               <dd className="mt-1 font-display text-xl font-semibold">{ANFITRIONA.resenas}</dd>
             </div>
             <div className="glass p-3">
-              <dt className="text-xs text-gris">Con balcón</dt>
+              <dt className="text-xs text-gris">{t('Con balcón', 'With balcony')}</dt>
               <dd className="mt-1 font-display text-xl font-semibold">{conBalcon}</dd>
             </div>
           </dl>
           <div className="flex flex-wrap gap-3">
             <a href="#lofts" className="btn-ambar">
-              Ver los lofts <ArrowDown size={18} aria-hidden />
+              {t('Ver los lofts', 'See the lofts')} <ArrowDown size={18} aria-hidden />
             </a>
             <Link href="/reservas" className="btn-glass">
-              Reservar lavadora
+              {t('Reservar lavadora', 'Book the washer')}
             </Link>
           </div>
         </div>
@@ -102,10 +117,10 @@ export default async function Home() {
       <section id="lofts" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <p className="text-[12px] uppercase tracking-[0.3em] text-gris">Nuestros lofts</p>
-            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Elige dónde quedarte</h2>
+            <p className="text-[12px] uppercase tracking-[0.3em] text-gris">{t('Nuestros lofts', 'Our lofts')}</p>
+            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{t('Elige dónde quedarte', 'Choose where to stay')}</h2>
           </div>
-          <p className="text-sm text-gris">Fotos y calificaciones actualizadas desde Airbnb</p>
+          <p className="text-sm text-gris">{t('Fotos y calificaciones actualizadas desde Airbnb', 'Photos and ratings updated from Airbnb')}</p>
         </div>
         <ListingsExplorer listings={lofts} />
       </section>
@@ -113,13 +128,34 @@ export default async function Home() {
       {/* Por qué */}
       <section className="mx-auto grid max-w-6xl gap-4 px-4 pb-16 sm:grid-cols-3 sm:px-6">
         {[
-          { icon: MapPin, t: 'Ubicación', d: 'A 5 minutos a pie de la Zona T, Atlantis Plaza, restaurantes y universidades.' },
-          { icon: Wifi, t: 'Para trabajar', d: 'Zona de trabajo en cada loft y wifi ultrarrápido en varios de ellos.' },
-          { icon: Sparkles, t: 'Limpieza verificada', d: 'Cada cambio de huésped sigue un checklist con video de cierre.' },
-        ].map(({ icon: Icon, t, d }) => (
-          <div key={t} className="glass p-5">
+          {
+            icon: MapPin,
+            titulo: t('Ubicación', 'Location'),
+            d: t(
+              'A 5 minutos a pie de la Zona T, Atlantis Plaza, restaurantes y universidades.',
+              'A 5-minute walk from the Zona T, Atlantis Plaza, restaurants and universities.'
+            ),
+          },
+          {
+            icon: Wifi,
+            titulo: t('Para trabajar', 'Work-friendly'),
+            d: t(
+              'Zona de trabajo en cada loft y wifi ultrarrápido en varios de ellos.',
+              'A workspace in every loft and ultra-fast wifi in several of them.'
+            ),
+          },
+          {
+            icon: Sparkles,
+            titulo: t('Limpieza verificada', 'Verified cleaning'),
+            d: t(
+              'Cada cambio de huésped sigue un checklist con video de cierre.',
+              'Every turnover follows a checklist with a final video check.'
+            ),
+          },
+        ].map(({ icon: Icon, titulo, d }) => (
+          <div key={titulo} className="glass p-5">
             <Icon className="text-ambar" size={24} aria-hidden />
-            <h3 className="mt-3 font-display text-lg font-semibold">{t}</h3>
+            <h3 className="mt-3 font-display text-lg font-semibold">{titulo}</h3>
             <p className="mt-1 text-sm leading-relaxed text-gris">{d}</p>
           </div>
         ))}
@@ -128,16 +164,16 @@ export default async function Home() {
       {/* Servicios */}
       <section className="mx-auto grid max-w-6xl gap-3 px-4 pb-16 sm:grid-cols-3 sm:px-6">
         {[
-          { href: '/reservas', icon: CalendarDays, t: 'Lavadora', d: 'Reserva tu turno de lavado y secado' },
-          { href: '/limpieza', icon: Sparkles, t: 'Equipo de limpieza', d: 'Checklist y tutoriales' },
-          { href: '/local', icon: Store, t: 'Local comercial', d: 'Disponible en arriendo' },
-        ].map(({ href, icon: Icon, t, d }) => (
+          { href: '/reservas', icon: CalendarDays, titulo: t('Lavadora', 'Washer & dryer'), d: t('Reserva tu turno de lavado y secado', 'Book your wash and dry slot') },
+          { href: '/limpieza', icon: Sparkles, titulo: t('Equipo de limpieza', 'Cleaning team'), d: t('Checklist y tutoriales', 'Checklist and tutorials (in Spanish)') },
+          { href: '/local', icon: Store, titulo: t('Local comercial', 'Retail space'), d: t('Disponible en arriendo', 'Available for rent') },
+        ].map(({ href, icon: Icon, titulo, d }) => (
           <Link key={href} href={href} className="glass flex items-center gap-4 p-4 hover:border-ambar/40">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ambar/15 text-ambar">
               <Icon size={22} aria-hidden />
             </span>
             <span>
-              <strong className="font-display">{t}</strong>
+              <strong className="font-display">{titulo}</strong>
               <br />
               <span className="text-sm text-gris">{d}</span>
             </span>
@@ -148,9 +184,9 @@ export default async function Home() {
       {/* Blog */}
       <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         <div className="mb-4 flex items-end justify-between">
-          <h2 className="font-display text-2xl font-semibold">Guías para tu estadía en Bogotá</h2>
+          <h2 className="font-display text-2xl font-semibold">{t('Guías para tu estadía en Bogotá', 'Guides for your stay in Bogotá (in Spanish)')}</h2>
           <Link href="/blog" className="text-sm text-ambar">
-            Ver el blog →
+            {t('Ver el blog →', 'Read the blog →')}
           </Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -169,7 +205,7 @@ export default async function Home() {
       <footer className="border-t border-white/[0.06] py-10">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 text-center">
           <Image src="/brand/cielocanto-vertical-blanco.png" alt="Cielocanto" width={480} height={392} className="h-20 w-auto opacity-90" />
-          <p className="text-xs text-gris">Chapinero, Bogotá · Anfitriona: {ANFITRIONA.nombre}</p>
+          <p className="text-xs text-gris">Chapinero, Bogotá · {t('Anfitriona', 'Host')}: {ANFITRIONA.nombre}</p>
         </div>
       </footer>
       <WhatsAppButton />

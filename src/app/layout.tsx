@@ -4,6 +4,8 @@ import { Inter, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import GoogleAnalytics from "./components/GoogleAnalytics";
 import { ogPath } from "@/lib/seo";
+import { getLang } from "@/lib/i18n-server";
+import { LangProvider } from "@/components/i18n/LangProvider";
 
 const OG_DEFECTO = ogPath({
   titulo: "Apartaestudios en Chapinero, a pasos de la Zona T",
@@ -75,15 +77,16 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const lang = getLang();
   return (
-    <html lang="es-CO">
+    <html lang={lang === "en" ? "en" : "es-CO"}>
       <head>
         <GoogleAnalytics />
         <link rel="icon" type="image/svg+xml" href="/Cielocanto-favicon.svg" />
         <link rel="shortcut icon" type="image/svg+xml" href="/Cielocanto-favicon.svg" />
       </head>
       <body className={`${inter.variable} ${grotesk.variable} font-sans antialiased bg-noche text-crema`}>
-        {children}
+        <LangProvider lang={lang}>{children}</LangProvider>
       </body>
     </html>
   );

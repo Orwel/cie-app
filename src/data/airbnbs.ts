@@ -60,18 +60,23 @@ export function airbnbUrl(id: string) {
   return `https://www.airbnb.com.co/rooms/${id}`;
 }
 
-export function nombreCama(a: Pick<Airbnb, 'cama' | 'medida'>) {
+export function nombreCama(a: Pick<Airbnb, 'cama' | 'medida'>, lang: 'es' | 'en' = 'es') {
+  const en = lang === 'en';
   switch (a.cama) {
     case 'camarote':
-      return 'Camarote';
+      return en ? 'Bunk bed' : 'Camarote';
     case 'dos-camas':
-      return '2 camas';
-    case 'semidoble':
-      return a.medida ? `Semidoble · ${a.medida}` : 'Semidoble';
-    case 'doble':
-      return a.medida ? `Doble · ${a.medida}` : 'Doble';
+      return en ? '2 beds' : '2 camas';
+    case 'semidoble': {
+      const n = en ? 'Small double' : 'Semidoble';
+      return a.medida ? `${n} · ${a.medida}` : n;
+    }
+    case 'doble': {
+      const n = en ? 'Double' : 'Doble';
+      return a.medida ? `${n} · ${a.medida}` : n;
+    }
     default:
-      return 'Cama';
+      return en ? 'Bed' : 'Cama';
   }
 }
 

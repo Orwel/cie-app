@@ -13,11 +13,9 @@ import { SITE_URL, urlAbsoluta, whatsappUrl } from '@/lib/site';
 
 type Props = { params: { slug: string } };
 
-export const dynamicParams = false;
+// Se pinta en cada visita para respetar el idioma elegido (cookie `lang`).
+export const dynamic = 'force-dynamic';
 
-export function generateStaticParams() {
-  return ARTICULOS.map((a) => ({ slug: a.slug }));
-}
 
 export function generateMetadata({ params }: Props): Metadata {
   const a = buscarArticulo(params.slug);

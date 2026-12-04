@@ -1,5 +1,7 @@
 import { AIRBNBS, type Airbnb } from '@/data/airbnbs';
 import snapshot from '@/data/airbnbs-snapshot.json';
+import { AIRBNBS_EN } from '@/data/airbnbs-en';
+import { traducir, type Lang } from '@/lib/i18n';
 
 export interface AirbnbVista extends Airbnb {
   titulo: string;
@@ -76,16 +78,19 @@ async function leerAnuncio(id: string): Promise<Snap | null> {
   }
 }
 
-/** Lofts con fotos y datos actualizados de Airbnb (con respaldo local). */
-export async function getAirbnbs(): Promise<AirbnbVista[]> {
+/** Lofts con fotos y datos actualizados de Airbnb (con respaldo local), en el idioma pedido. */
+export async function getAirbnbs(lang: Lang = 'es'): Promise<AirbnbVista[]> {
   const vivos = await Promise.all(AIRBNBS.map((a) => leerAnuncio(a.airbnbId)));
   return AIRBNBS.map((a, i) => {
     const vivo = vivos[i];
     const base = vivo ?? SNAP[a.airbnbId];
+    const en = lang === 'en' ? AIRBNBS_EN[a.airbnbId] : undefined;
     return {
       ...a,
-      titulo: base?.titulo ?? a.codigo,
-      resumen: base?.resumen ?? '',
+      zona: traducir(lang, a.zona),
+      destacados: a.destacados.map((d) => traducir(lang, d)),
+      titulo: en?.titulo ?? base?.titulo ?? a.codigo,
+      resumen: en?.resumen ?? base?.resumen ?? '',
       calificacion: base?.calificacion ?? null,
       resenas: base?.resenas ?? 0,
       // Todos los lofts son para máximo 2 personas, aunque Airbnb diga otra cosa.

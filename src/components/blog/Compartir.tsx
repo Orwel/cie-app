@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Link2, Share2 } from 'lucide-react';
+import { useLang } from '@/components/i18n/LangProvider';
 
 /**
  * Botones para compartir: WhatsApp (el canal principal), el menú nativo del
@@ -9,6 +10,7 @@ import { Check, Link2, Share2 } from 'lucide-react';
  * de cada página.
  */
 export default function Compartir({ url, texto }: { url: string; texto: string }) {
+  const { t } = useLang();
   const [copiado, setCopiado] = useState(false);
   const wa = `https://wa.me/?text=${encodeURIComponent(`${texto} ${url}`)}`;
 
@@ -36,7 +38,7 @@ export default function Compartir({ url, texto }: { url: string; texto: string }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="label mr-1">Compartir</span>
+      <span className="label mr-1">{t('Compartir', 'Share')}</span>
       <a
         href={wa}
         target="_blank"
@@ -48,14 +50,14 @@ export default function Compartir({ url, texto }: { url: string; texto: string }
         </svg>
         WhatsApp
       </a>
-      <button type="button" onClick={nativo} className="btn-glass min-h-[40px] px-4 text-sm" aria-label="Compartir">
+      <button type="button" onClick={nativo} className="btn-glass min-h-[40px] px-4 text-sm" aria-label={t('Compartir', 'Share')}>
         <Share2 size={16} aria-hidden />
-        <span className="sm:hidden">Más</span>
-        <span className="hidden sm:inline">Compartir</span>
+        <span className="sm:hidden">{t('Más', 'More')}</span>
+        <span className="hidden sm:inline">{t('Compartir', 'Share')}</span>
       </button>
       <button type="button" onClick={copiar} className="btn-glass min-h-[40px] px-4 text-sm">
         {copiado ? <Check size={16} className="text-ambar" aria-hidden /> : <Link2 size={16} aria-hidden />}
-        {copiado ? 'Copiado' : 'Copiar enlace'}
+        {copiado ? t('Copiado', 'Copied') : t('Copiar enlace', 'Copy link')}
       </button>
     </div>
   );

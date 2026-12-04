@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BedDouble, CalendarDays, Home, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
+import LangSwitch from '@/components/i18n/LangSwitch';
+import { useLang } from '@/components/i18n/LangProvider';
 
 const NAV = [
-  { href: '/', label: 'Inicio', icon: Home },
-  { href: '/airbnbs', label: 'Airbnbs', icon: BedDouble },
-  { href: '/reservas', label: 'Lavadora', icon: CalendarDays },
-  { href: '/limpieza', label: 'Limpieza', icon: Sparkles },
+  { href: '/', label: 'Inicio', en: 'Home', icon: Home },
+  { href: '/airbnbs', label: 'Airbnbs', en: 'Stays', icon: BedDouble },
+  { href: '/reservas', label: 'Lavadora', en: 'Laundry', icon: CalendarDays },
+  { href: '/limpieza', label: 'Limpieza', en: 'Cleaning', icon: Sparkles },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -39,22 +41,24 @@ export function Logo({ className = '' }: { className?: string }) {
  */
 export default function AppShell({ children, hideTabs = false }: { children: ReactNode; hideTabs?: boolean }) {
   const pathname = usePathname() ?? '/';
+  const { lang, t } = useLang();
+  const etiqueta = (n: (typeof NAV)[number]) => (lang === 'en' ? n.en : n.label);
 
   return (
     <div className="min-h-[100dvh] bg-noche text-crema">
       <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-noche/80 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:h-[72px] sm:px-6">
           <Logo />
-          <nav className="glass hidden items-center gap-1 p-1 md:flex" aria-label="Principal">
-            {NAV.map(({ href, label }) => (
+          <nav className="glass hidden items-center gap-1 p-1 md:flex" aria-label={t('Principal', 'Main')}>
+            {NAV.map((n) => (
               <Link
-                key={href}
-                href={href}
+                key={n.href}
+                href={n.href}
                 className={`rounded-xl px-4 py-2 text-[12px] uppercase tracking-[0.18em] transition ${
-                  isActive(pathname, href) ? 'bg-white/10 text-crema' : 'text-gris hover:text-crema'
+                  isActive(pathname, n.href) ? 'bg-white/10 text-crema' : 'text-gris hover:text-crema'
                 }`}
               >
-                {label === 'Lavadora' ? 'Lavadoras' : label}
+                {n.label === 'Lavadora' ? t('Lavadoras', 'Laundry') : etiqueta(n)}
               </Link>
             ))}
             <Link
@@ -66,9 +70,12 @@ export default function AppShell({ children, hideTabs = false }: { children: Rea
               Blog
             </Link>
           </nav>
-          <Link href="/reservas" className="btn-ambar hidden min-h-[40px] text-sm md:inline-flex">
-            Reservar lavadora
-          </Link>
+          <div className="flex items-center gap-3">
+            <LangSwitch />
+            <Link href="/reservas" className="btn-ambar hidden min-h-[40px] text-sm lg:inline-flex">
+              {t('Reservar lavadora', 'Book the washer')}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -77,9 +84,10 @@ export default function AppShell({ children, hideTabs = false }: { children: Rea
       {!hideTabs && (
         <nav
           className="glass fixed inset-x-3 bottom-3 z-40 flex justify-around bg-noche-2/90 py-2 backdrop-blur-md pb-safe md:hidden"
-          aria-label="Pestañas"
+          aria-label={t('Pestañas', 'Tabs')}
         >
-          {NAV.map(({ href, label, icon: Icon }) => {
+          {NAV.map((n) => {
+            const { href, icon: Icon } = n;
             const active = isActive(pathname, href);
             return (
               <Link
@@ -91,7 +99,7 @@ export default function AppShell({ children, hideTabs = false }: { children: Rea
                 aria-current={active ? 'page' : undefined}
               >
                 <Icon size={22} strokeWidth={1.8} aria-hidden />
-                {label}
+                {etiqueta(n)}
               </Link>
             );
           })}

@@ -7,12 +7,13 @@ import type { AirbnbVista } from '@/lib/airbnb-live';
 import { airbnbUrl, nombreCama, slugLoft } from '@/data/airbnbs';
 import { foto } from '@/lib/fotos';
 import PhotoCarousel from './PhotoCarousel';
+import { useLang } from '@/components/i18n/LangProvider';
 
 const FILTROS = [
-  { id: 'todos', label: 'Todos', fn: () => true },
-  { id: 'balcon', label: 'Con balcón', fn: (a: AirbnbVista) => a.balcon },
-  { id: 'wifi', label: 'Wifi ultrarrápido', fn: (a: AirbnbVista) => a.wifiRapido },
-  { id: 'top', label: '5 estrellas', fn: (a: AirbnbVista) => (a.calificacion ?? 0) >= 4.9 },
+  { id: 'todos', label: 'Todos', en: 'All', fn: () => true },
+  { id: 'balcon', label: 'Con balcón', en: 'With balcony', fn: (a: AirbnbVista) => a.balcon },
+  { id: 'wifi', label: 'Wifi ultrarrápido', en: 'Ultra-fast wifi', fn: (a: AirbnbVista) => a.wifiRapido },
+  { id: 'top', label: '5 estrellas', en: '5 stars', fn: (a: AirbnbVista) => (a.calificacion ?? 0) >= 4.9 },
 ] as const;
 
 type FiltroId = (typeof FILTROS)[number]['id'];
@@ -20,11 +21,12 @@ type FiltroId = (typeof FILTROS)[number]['id'];
 const coma = (n: number) => n.toString().replace('.', ',');
 
 function Calificacion({ a }: { a: AirbnbVista }) {
-  if (!a.calificacion) return <span className="text-xs font-medium text-ambar">Nuevo</span>;
+  const { lang, t } = useLang();
+  if (!a.calificacion) return <span className="text-xs font-medium text-ambar">{t('Nuevo', 'New')}</span>;
   return (
     <span className="flex items-center gap-1 text-xs text-[#cfcac2]">
       <Star size={12} className="fill-ambar text-ambar" aria-hidden />
-      <strong className="text-crema">{coma(a.calificacion)}</strong> · {a.resenas}
+      <strong className="text-crema">{lang === 'en' ? a.calificacion : coma(a.calificacion)}</strong> · {a.resenas}
     </span>
   );
 }
@@ -36,6 +38,8 @@ export default function ListingsExplorer({
   listings: AirbnbVista[];
   vistaInicial?: 'fotos' | 'edificio';
 }) {
+  const { lang, t } = useLang();
+  const cama = (a: AirbnbVista) => nombreCama(a, lang).split(' · ')[0];
   const [filtro, setFiltro] = useState<FiltroId>('todos');
   const [vista, setVista] = useState(vistaInicial);
   const [abierto, setAbierto] = useState<AirbnbVista | null>(null);
@@ -64,7 +68,7 @@ export default function ListingsExplorer({
   return (
     <div>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Filtros">
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label={t('Filtros', 'Filters')}>
           {FILTROS.map((f) => (
             <button
               key={f.id}
@@ -80,15 +84,15 @@ export default function ListingsExplorer({
                   : 'border-white/15 text-[#cfcac2] hover:border-white/30'
               }`}
             >
-              {f.label}
+              {lang === 'en' ? f.en : f.label}
             </button>
           ))}
         </div>
-        <div className="glass flex p-1" role="group" aria-label="Vista">
+        <div className="glass flex p-1" role="group" aria-label={t('Vista', 'View')}>
           {(
             [
-              ['fotos', 'Fotos', LayoutGrid],
-              ['edificio', 'Edificio', Building2],
+              ['fotos', t('Fotos', 'Photos'), LayoutGrid],
+              ['edificio', t('Edificio', 'Building'), Building2],
             ] as const
           ).map(([v, label, Icon]) => (
             <button
@@ -137,7 +141,7 @@ export default function ListingsExplorer({
                   <Calificacion a={a} />
                 </div>
                 <p className="mt-1 text-sm text-gris">
-                  {a.zona} · {nombreCama(a).split(' · ')[0]} · {a.huespedes} huéspedes
+                  {a.zona} · {cama(a)} · {a.huespedes} {t('huéspedes', 'guests')}
                 </p>
               </article>
             </li>
@@ -147,7 +151,7 @@ export default function ListingsExplorer({
         <div className="glass flex flex-col gap-3 p-4 sm:p-6">
           {pisos.map(({ piso, unidades }) => (
             <div key={piso ?? 'otros'} className="grid grid-cols-[60px_minmax(0,1fr)] items-center gap-3">
-              <span className="label">{piso ? `Piso ${piso}` : 'Más'}</span>
+              <span className="label">{piso ? `${t('Piso', 'Floor')} ${piso}` : t('Más', 'More')}</span>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {unidades.map((a) => (
                   <button
@@ -176,7 +180,7 @@ export default function ListingsExplorer({
                     </span>
                     {a.balcon && (
                       <span className="absolute right-2 top-2 rounded-full bg-noche/80 px-2 py-0.5 text-[10px] text-crema">
-                        balcón
+                        {t('balcón', 'balcony')}
                       </span>
                     )}
                   </button>
@@ -210,7 +214,7 @@ export default function ListingsExplorer({
               <button
                 type="button"
                 onClick={() => setAbierto(null)}
-                aria-label="Cerrar"
+                aria-label={t('Cerrar', 'Close')}
                 className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-noche/85 text-crema backdrop-blur"
               >
                 <X size={20} aria-hidden />
@@ -220,7 +224,7 @@ export default function ListingsExplorer({
               <div>
                 <p className="label">
                   {abierto.codigo} · {abierto.zona.toUpperCase()}
-                  {abierto.piso ? ` · PISO ${abierto.piso}` : ''}
+                  {abierto.piso ? ` · ${t('PISO', 'FLOOR')} ${abierto.piso}` : ''}
                 </p>
                 <h2 className="mt-1 font-display text-2xl font-semibold leading-tight sm:text-3xl">
                   {abierto.titulo.replace(/^\d{3}:?\s*/, '')}
@@ -238,19 +242,19 @@ export default function ListingsExplorer({
                 <div className="grid grid-cols-3 gap-2 text-sm md:grid-cols-1">
                   <div className="glass flex items-center gap-2 p-3">
                     <BedDouble size={16} className="text-gris" aria-hidden />
-                    {nombreCama(abierto).split(' · ')[0]}
+                    {cama(abierto)}
                   </div>
                   <div className="glass flex items-center gap-2 p-3">
                     <Users size={16} className="text-gris" aria-hidden />
-                    {abierto.huespedes} huéspedes
+                    {abierto.huespedes} {t('huéspedes', 'guests')}
                   </div>
                   <div className="glass flex items-center gap-2 p-3">
                     <Bath size={16} className="text-gris" aria-hidden />
-                    {abierto.banos} baño{abierto.banos > 1 ? 's' : ''}
+                    {abierto.banos} {abierto.banos > 1 ? t('baños', 'baths') : t('baño', 'bath')}
                   </div>
                 </div>
                 <div className="glass flex items-center justify-between p-3">
-                  <span className="text-sm text-gris">Calificación</span>
+                  <span className="text-sm text-gris">{t('Calificación', 'Rating')}</span>
                   <Calificacion a={abierto} />
                 </div>
                 <a
@@ -259,10 +263,10 @@ export default function ListingsExplorer({
                   rel="noopener noreferrer"
                   className="btn-ambar"
                 >
-                  Reservar en Airbnb <ArrowUpRight size={18} aria-hidden />
+                  {t('Reservar en Airbnb', 'Book on Airbnb')} <ArrowUpRight size={18} aria-hidden />
                 </a>
                 <Link href={`/airbnbs/${slugLoft(abierto)}`} className="btn-glass text-sm">
-                  Ficha del loft y compartir
+                  {t('Ficha del loft y compartir', 'Loft details and share')}
                 </Link>
               </div>
             </div>

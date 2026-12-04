@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { foto } from '@/lib/fotos';
+import { useLang } from '@/components/i18n/LangProvider';
 
 /** Carrusel de fotos deslizable (dedo en móvil, flechas en escritorio). */
 export default function PhotoCarousel({
@@ -18,6 +19,7 @@ export default function PhotoCarousel({
   className?: string;
   prioridad?: boolean;
 }) {
+  const { t } = useLang();
   const ref = useRef<HTMLDivElement>(null);
   const [idx, setIdx] = useState(0);
   const [rotas, setRotas] = useState<string[]>([]);
@@ -76,7 +78,7 @@ export default function PhotoCarousel({
         <>
           <button
             type="button"
-            aria-label="Foto anterior"
+            aria-label={t('Foto anterior', 'Previous photo')}
             onClick={(e) => ir(idx - 1, e)}
             className={`absolute left-2 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-noche/80 text-crema backdrop-blur transition group-hover:flex ${
               idx === 0 ? 'invisible' : ''
@@ -86,7 +88,7 @@ export default function PhotoCarousel({
           </button>
           <button
             type="button"
-            aria-label="Foto siguiente"
+            aria-label={t('Foto siguiente', 'Next photo')}
             onClick={(e) => ir(idx + 1, e)}
             className={`absolute right-2 top-1/2 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-noche/80 text-crema backdrop-blur transition group-hover:flex ${
               idx === lista.length - 1 ? 'invisible' : ''

@@ -16,3 +16,19 @@ export const LAVADORA_PASOS = {
     'Pulsa el botón del centro PUSH TO START.',
   ],
 };
+
+/** Las mismas instrucciones en inglés (sitio en inglés). */
+export const LAVADORA_PASOS_EN = {
+  lavado: [
+    'Always turn the knobs clockwise to "reset" them.',
+    'On the left knob (WASH), set the arrow to 18 and pull the button out: it starts filling with water.',
+    'Add the detergent when it starts filling.',
+    'Let the clothes soak for about 30 minutes.',
+    'Push the button back in so the wash continues (20 to 30 minutes).',
+  ],
+  secado: [
+    "Move the clothes from the washer (bottom) to the dryer (top). Don't overfill it: with too many clothes it won't dry.",
+    'On the right knob (DRY), choose VERY DRY.',
+    'Press the center button PUSH TO START.',
+  ],
+};

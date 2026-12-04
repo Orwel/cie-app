@@ -2,17 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDays, format, isSameDay, startOfDay } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { enUS, es } from 'date-fns/locale';
 import { CheckCircle2, ChevronDown, Loader2 } from 'lucide-react';
 import { supabase, type Reserva } from '@/lib/supabase';
-import { LAVADORA_MIN_HORAS, LAVADORA_PASOS, LAVADORA_PRECIO } from '@/data/lavadora';
+import { LAVADORA_MIN_HORAS, LAVADORA_PASOS, LAVADORA_PASOS_EN, LAVADORA_PRECIO } from '@/data/lavadora';
+import { useLang } from '@/components/i18n/LangProvider';
+import type { Lang } from '@/lib/i18n';
 
 const HORAS = Array.from({ length: 18 }, (_, i) => i + 6); // 6:00 a 23:00
 const DIAS = 14;
 
 const horaNum = (h: string) => parseInt(h.slice(0, 2), 10);
-const etiquetaHora = (h: number) => {
-  const sufijo = h < 12 || h === 24 ? 'a. m.' : 'p. m.';
+const etiquetaHora = (h: number, lang: Lang = 'es') => {
+  const am = h < 12 || h === 24;
+  const sufijo = lang === 'en' ? (am ? 'AM' : 'PM') : am ? 'a. m.' : 'p. m.';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${h12}:00 ${sufijo}`;
 };
@@ -20,7 +23,17 @@ const precio = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'CO
   LAVADORA_PRECIO
 );
 
+/** Video de cómo usar la torre: en inglés cuando exista, si no, el de español. */
+const VIDEO_LAVADORA = {
+  es: { src: '/videos/como-usar-lavadora-secadora.mp4', poster: '/videos/como-usar-lavadora-secadora.jpg' },
+  en: { src: '/videos/como-usar-lavadora-secadora.mp4', poster: '/videos/como-usar-lavadora-secadora.jpg' },
+};
+
 export default function WasherBooking() {
+  const { lang, t } = useLang();
+  const loc = lang === 'en' ? enUS : es;
+  const hora = (h: number) => etiquetaHora(h, lang);
+  const pasos = lang === 'en' ? LAVADORA_PASOS_EN : LAVADORA_PASOS;
   const hoy = useMemo(() => startOfDay(new Date()), []);
   const dias = useMemo(() => Array.from({ length: DIAS }, (_, i) => addDays(hoy, i)), [hoy]);
   const [dia, setDia] = useState(hoy);
@@ -80,12 +93,17 @@ export default function WasherBooking() {
     }
     const nuevoFin = h + 1;
     if (nuevoFin - inicio < LAVADORA_MIN_HORAS) {
-      setAviso(`El mínimo es ${LAVADORA_MIN_HORAS} horas. Elige una hora final más tarde.`);
+      setAviso(
+        t(
+          `El mínimo es ${LAVADORA_MIN_HORAS} horas. Elige una hora final más tarde.`,
+          `The minimum is ${LAVADORA_MIN_HORAS} hours. Pick a later end time.`
+        )
+      );
       return;
     }
     for (let x = inicio; x < nuevoFin; x++) {
       if (ocupadaPor(x)) {
-        setAviso('Hay otra reserva en medio. Elige un rango libre.');
+        setAviso(t('Hay otra reserva en medio. Elige un rango libre.', 'Another booking is in the way. Pick a free range.'));
         return;
       }
     }
@@ -98,9 +116,11 @@ export default function WasherBooking() {
     return (
       <div className="mx-auto flex max-w-md flex-col items-center gap-4 px-6 py-20 text-center">
         <CheckCircle2 size={64} className="text-verde" aria-hidden />
-        <h1 className="font-display text-3xl font-semibold">¡Reserva enviada!</h1>
+        <h1 className="font-display text-3xl font-semibold">{t('¡Reserva enviada!', 'Booking sent!')}</h1>
         <p className="text-gris">
-          {format(dia, "EEEE d 'de' MMMM", { locale: es })}, de {etiquetaHora(inicio!)} a {etiquetaHora(fin!)}.
+          {lang === 'en'
+            ? `${format(dia, 'EEEE, MMMM d', { locale: enUS })}, from ${hora(inicio!)} to ${hora(fin!)}.`
+            : `${format(dia, "EEEE d 'de' MMMM", { locale: es })}, de ${hora(inicio!)} a ${hora(fin!)}.`}
         </p>
         <button
           type="button"
@@ -112,7 +132,7 @@ export default function WasherBooking() {
             cargar();
           }}
         >
-          Hacer otra reserva
+          {t('Hacer otra reserva', 'Make another booking')}
         </button>
       </div>
     );
@@ -122,15 +142,18 @@ export default function WasherBooking() {
     <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:py-10">
       <section className="flex min-w-0 flex-col gap-4">
         <div>
-          <p className="label">TORRE LAVADORA + SECADORA BLANCA</p>
-          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Reserva tu turno</h1>
+          <p className="label">{t('TORRE LAVADORA + SECADORA BLANCA', 'WHITE WASHER + DRYER TOWER')}</p>
+          <h1 className="mt-1 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+            {t('Reserva tu turno', 'Book your slot')}
+          </h1>
           <p className="mt-2 text-sm text-gris">
-            Toca la hora de inicio y luego la hora final. Mínimo {LAVADORA_MIN_HORAS} horas · {precio} por uso. La
-            lavadora gris está fuera de servicio.
+            {lang === 'en'
+              ? `Tap the start time and then the end time. Minimum ${LAVADORA_MIN_HORAS} hours · ${precio} per use. The grey washer is out of service.`
+              : `Toca la hora de inicio y luego la hora final. Mínimo ${LAVADORA_MIN_HORAS} horas · ${precio} por uso. La lavadora gris está fuera de servicio.`}
           </p>
         </div>
 
-        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Días">
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label={t('Días', 'Days')}>
           {dias.map((d) => {
             const activo = isSameDay(d, dia);
             const ocup = ocupacionDia(d);
@@ -146,7 +169,7 @@ export default function WasherBooking() {
                 }`}
               >
                 <span className={`text-[11px] ${activo ? '' : 'text-gris'}`}>
-                  {isSameDay(d, hoy) ? 'hoy' : format(d, 'EEE', { locale: es })}
+                  {isSameDay(d, hoy) ? t('hoy', 'today') : format(d, 'EEE', { locale: loc })}
                 </span>
                 <span className="font-display text-lg font-semibold">{format(d, 'd')}</span>
                 <span className={`h-1 w-8 overflow-hidden rounded-full ${activo ? 'bg-black/20' : 'bg-white/10'}`}>
@@ -167,7 +190,7 @@ export default function WasherBooking() {
             const off = pasada(h);
             return (
               <div key={h} className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3">
-                <span className="text-xs text-gris">{etiquetaHora(h)}</span>
+                <span className="text-xs text-gris">{hora(h)}</span>
                 <button
                   type="button"
                   onClick={() => tocarHora(h)}
@@ -184,13 +207,13 @@ export default function WasherBooking() {
                 >
                   {sel
                     ? h === inicio
-                      ? 'Tu reserva · inicio'
-                      : 'Tu reserva'
+                      ? t('Tu reserva · inicio', 'Your booking · start')
+                      : t('Tu reserva', 'Your booking')
                     : r
-                      ? 'Ocupado'
+                      ? t('Ocupado', 'Taken')
                       : off
-                        ? 'Ya pasó'
-                        : 'Libre'}
+                        ? t('Ya pasó', 'Past')
+                        : t('Libre', 'Free')}
                 </button>
               </div>
             );
@@ -208,26 +231,27 @@ export default function WasherBooking() {
         />
         <details className="glass p-4">
           <summary className="flex cursor-pointer items-center justify-between font-display font-semibold">
-            Cómo usar la lavadora-secadora <ChevronDown size={18} aria-hidden />
+            {t('Cómo usar la lavadora-secadora', 'How to use the washer-dryer')} <ChevronDown size={18} aria-hidden />
           </summary>
           <video
             className="mt-3 w-full rounded-2xl border border-white/10"
-            src="/videos/como-usar-lavadora-secadora.mp4"
-            poster="/videos/como-usar-lavadora-secadora.jpg"
+            key={lang}
+            src={VIDEO_LAVADORA[lang].src}
+            poster={VIDEO_LAVADORA[lang].poster}
             controls
             playsInline
             preload="none"
-            aria-label="Video: cómo usar la lavadora-secadora paso a paso"
+            aria-label={t('Video: cómo usar la lavadora-secadora paso a paso', 'Video: how to use the washer-dryer step by step')}
           />
-          <p className="label mt-4">LAVADO · ABAJO</p>
+          <p className="label mt-4">{t('LAVADO · ABAJO', 'WASH · BOTTOM')}</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-[#cfcac2]">
-            {LAVADORA_PASOS.lavado.map((p) => (
+            {pasos.lavado.map((p) => (
               <li key={p}>{p}</li>
             ))}
           </ol>
-          <p className="label mt-4">SECADO · ARRIBA</p>
+          <p className="label mt-4">{t('SECADO · ARRIBA', 'DRY · TOP')}</p>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm text-[#cfcac2]">
-            {LAVADORA_PASOS.secado.map((p) => (
+            {pasos.secado.map((p) => (
               <li key={p}>{p}</li>
             ))}
           </ol>
@@ -250,6 +274,8 @@ function Formulario({
   aviso: string;
   onOk: () => void;
 }) {
+  const { lang, t } = useLang();
+  const hora = (h: number) => etiquetaHora(h, lang);
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [pago, setPago] = useState<'efectivo' | 'nequi' | ''>('');
@@ -283,13 +309,15 @@ function Formulario({
 
   return (
     <form id="reserva" onSubmit={enviar} className="glass flex flex-col gap-4 bg-noche-2 p-5">
-      <p className="label">TU RESERVA</p>
+      <p className="label">{t('TU RESERVA', 'YOUR BOOKING')}</p>
       <p className="-mt-2 font-display text-2xl font-semibold leading-tight">
         {listo
-          ? `${format(dia, 'EEE d MMM', { locale: es })} · ${etiquetaHora(inicio!)} a ${etiquetaHora(fin!)}`
+          ? lang === 'en'
+            ? `${format(dia, 'EEE, MMM d', { locale: enUS })} · ${hora(inicio!)} to ${hora(fin!)}`
+            : `${format(dia, 'EEE d MMM', { locale: es })} · ${hora(inicio!)} a ${hora(fin!)}`
           : inicio !== null
-            ? `Desde ${etiquetaHora(inicio)}… elige la hora final`
-            : 'Elige un horario'}
+            ? t(`Desde ${hora(inicio)}… elige la hora final`, `From ${hora(inicio)}… pick the end time`)
+            : t('Elige un horario', 'Pick a time')}
       </p>
       {aviso && (
         <p className="text-sm text-ambar-claro" role="alert">
@@ -297,11 +325,11 @@ function Formulario({
         </p>
       )}
       <label className="flex flex-col gap-1.5">
-        <span className="label">Nombre</span>
+        <span className="label">{t('Nombre', 'Name')}</span>
         <input className="input" value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" />
       </label>
       <label className="flex flex-col gap-1.5">
-        <span className="label">Teléfono</span>
+        <span className="label">{t('Teléfono', 'Phone')}</span>
         <input
           className="input"
           type="tel"
@@ -312,10 +340,10 @@ function Formulario({
         />
       </label>
       <fieldset className="grid grid-cols-2 gap-2">
-        <legend className="label mb-1.5">Método de pago</legend>
+        <legend className="label mb-1.5">{t('Método de pago', 'Payment method')}</legend>
         {(
           [
-            ['efectivo', 'Efectivo', ''],
+            ['efectivo', t('Efectivo', 'Cash'), ''],
             ['nequi', 'Nequi', '311 346 3082'],
           ] as const
         ).map(([v, t, sub]) => (
@@ -332,7 +360,7 @@ function Formulario({
         ))}
       </fieldset>
       <div className="glass flex items-center justify-between px-4 py-3">
-        <span>Costo por uso</span>
+        <span>{t('Costo por uso', 'Cost per use')}</span>
         <strong className="font-display text-xl text-ambar">{precio}</strong>
       </div>
       <label className="flex items-start gap-2 text-xs leading-relaxed text-gris">
@@ -342,8 +370,10 @@ function Formulario({
           checked={acepto}
           onChange={(e) => setAcepto(e.target.checked)}
         />
-        Acepto: el pago no incluye detergente, debo recoger mi ropa a tiempo y soy responsable del uso adecuado de la
-        máquina.
+        {t(
+          'Acepto: el pago no incluye detergente, debo recoger mi ropa a tiempo y soy responsable del uso adecuado de la máquina.',
+          'I agree: the fee does not include detergent, I must pick up my clothes on time and I am responsible for using the machine properly.'
+        )}
       </label>
       {error && (
         <p className="text-sm text-red-300" role="alert">
@@ -352,7 +382,7 @@ function Formulario({
       )}
       <button type="submit" className="btn-ambar" disabled={!puede}>
         {enviando ? <Loader2 className="animate-spin" size={18} aria-hidden /> : null}
-        Confirmar reserva
+        {t('Confirmar reserva', 'Confirm booking')}
       </button>
     </form>
   );
