@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeft, ChevronRight, LogOut, Printer } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Droplets, Flame, LogOut, Printer, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, useSesion, type Respuesta } from '@/components/servicios/cliente';
@@ -22,6 +22,7 @@ import {
   saldoArrendatario,
   vigentes,
   type CalculoCuenta,
+  type Saldo,
 } from '@/lib/servicios/calculo';
 import type { Cuenta, Datos, Factura, Lectura, Pago, Reparto, Submedidor } from '@/lib/servicios/tipos';
 import { NOMBRE_SERVICIO } from '@/lib/servicios/tipos';
@@ -421,6 +422,7 @@ function VistaSaldo({ res, pin, onCambio }: { res: Respuesta; pin: string; onCam
   const [arrId, setArrId] = useState(datos.arrendatarios[0]?.id ?? '');
   const saldo = useMemo(() => saldoArrendatario(datos, arrId), [datos, arrId]);
   const [corrigiendo, setCorrigiendo] = useState<Pago | null>(null);
+  const [vista, setVista] = useState<'linea' | 'extracto'>('linea');
   const arr = datos.arrendatarios.find((a) => a.id === arrId);
   if (!arr) return <p className="text-gris">No hay arrendatarios.</p>;
 
@@ -431,20 +433,21 @@ function VistaSaldo({ res, pin, onCambio }: { res: Respuesta; pin: string; onCam
           {datos.arrendatarios.map((a) => <option key={a.id} value={a.id}>{a.local} · {a.nombre}</option>)}
         </select>
       )}
-      <section className="grid grid-cols-3 gap-3">
-        {[
-          ['Cobrado', saldo.cargos],
-          ['Pagado', saldo.abonos],
-          [saldo.saldo >= 0 ? 'Debe' : 'Saldo a favor', Math.abs(saldo.saldo)],
-        ].map(([t, v]) => (
-          <div key={t as string} className="glass p-3">
-            <p className="text-xs text-gris">{t}</p>
-            <p className="font-display text-lg font-semibold tabular-nums sm:text-2xl">{fmtCOP(v as number)}</p>
-          </div>
-        ))}
-      </section>
       {saldo.pendientes > 0 && <p className="text-xs text-ambar-claro">⚠ {saldo.pendientes} cuenta(s)-mes con datos incompletos no suman al cobro.</p>}
 
+      <div className="glass flex p-1 text-sm" role="tablist">
+        {(['linea', 'extracto'] as const).map((v) => (
+          <button key={v} role="tab" aria-selected={vista === v} onClick={() => setVista(v)} className={`flex-1 rounded-xl py-2 ${vista === v ? 'bg-white/10 text-crema' : 'text-gris'}`}>
+            {v === 'linea' ? 'Mes a mes' : 'Extracto'}
+          </button>
+        ))}
+      </div>
+
+      {vista === 'linea' ? (
+        <LineaTiempo datos={datos} saldo={saldo} arrId={arr.id} fotos={fotos} onCorregir={setCorrigiendo} />
+      ) : (
+      <>
+      <Barras datos={datos} arrId={arr.id} />
       <section className="glass overflow-x-auto p-3">
         <table className="w-full min-w-[520px] text-sm tabular-nums">
           <thead className="text-left text-xs text-gris">
@@ -482,8 +485,101 @@ function VistaSaldo({ res, pin, onCambio }: { res: Respuesta; pin: string; onCam
         </table>
       </section>
 
+      </>
+      )}
+
       <FormPago key={corrigiendo?.id ?? 'nuevo'} pin={pin} datos={datos} arrendatarioId={arr.id} corrige={corrigiendo} onListo={() => { setCorrigiendo(null); onCambio(); }} onCancelar={corrigiendo ? () => setCorrigiendo(null) : undefined} />
     </div>
+  );
+}
+
+const COLOR_SERVICIO: Record<string, string> = { ENERGIA: 'bg-ambar', AGUA: 'bg-sky-400', GAS: 'bg-rose-400' };
+const ICONO_SERVICIO: Record<string, typeof Zap> = { ENERGIA: Zap, AGUA: Droplets, GAS: Flame };
+
+/** Línea de tiempo: cada mes con lo que le toca por servicio, lo que pagó y el saldo acumulado. */
+function LineaTiempo({
+  datos,
+  saldo,
+  arrId,
+  fotos,
+  onCorregir,
+}: {
+  datos: Datos;
+  saldo: Saldo;
+  arrId: string;
+  fotos: Record<string, string>;
+  onCorregir: (p: Pago) => void;
+}) {
+  const meses = Array.from(new Set(saldo.movimientos.map((m) => m.periodo))).sort();
+  let acum = 0;
+  const filas = meses.map((p) => {
+    const ms = saldo.movimientos.filter((m) => m.periodo === p);
+    acum += ms.reduce((s, m) => s + m.cargo - m.abono, 0);
+    return { p, cs: calcularMes(datos, p).filter((c) => c.partes[arrId]), pagos: ms.filter((m) => m.pago), saldo: acum };
+  });
+  if (!filas.length) return <p className="text-sm text-gris">Sin movimientos todavía.</p>;
+  return (
+    <ol className="relative flex flex-col gap-5 border-l border-white/15 pl-5">
+      {[...filas].reverse().map((m) => (
+        <li key={m.p} className="relative">
+          <span className={`absolute -left-[27px] top-1.5 h-3.5 w-3.5 rounded-full ${m.saldo > 0 ? 'bg-ambar' : 'bg-verde'}`} />
+          <p className="font-display text-lg font-semibold capitalize">{nombreMes(m.p)}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {m.cs.map((c) => {
+              const Icono = ICONO_SERVICIO[c.cuenta.servicio];
+              return (
+                <span key={c.cuenta.id} className={`chip gap-1 text-crema ${c.completo ? '' : 'border-dashed text-gris'}`}>
+                  <Icono size={12} /> {c.completo ? fmtCOP(c.partes[arrId].total) : `falta ${c.faltan.length > 1 ? 'soportes' : 'soporte'}`}
+                </span>
+              );
+            })}
+          </div>
+          {m.pagos.map((mv) => (
+            <p key={mv.pago!.id} className="mt-1.5 flex items-center gap-2 text-sm text-[#7fd1ae]">
+              <Check size={14} /> {mv.concepto}: {fmtCOP(mv.abono)}
+              {mv.pago!.foto_path && <Evidencia url={fotos[mv.pago!.foto_path]} ruta={mv.pago!.foto_path} titulo={`Comprobante ${mv.pago!.fecha}`} tamano="h-7 w-7" />}
+              <button className="text-xs text-ambar" onClick={() => onCorregir(mv.pago!)}>corregir</button>
+            </p>
+          ))}
+          <p className="mt-1.5 text-sm">
+            Saldo:{' '}
+            <b className={m.saldo > 0 ? 'text-ambar' : 'text-[#7fd1ae]'}>{m.saldo > 0 ? fmtCOP(m.saldo) : m.saldo < 0 ? `${fmtCOP(-m.saldo)} a favor` : 'al día'}</b>
+          </p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Gráfica de barras: lo cobrado cada mes, partido por servicio. */
+function Barras({ datos, arrId }: { datos: Datos; arrId: string }) {
+  const meses = periodosConDatos(datos).slice(-12);
+  const cols = meses.map((p) => {
+    const cs = calcularMes(datos, p).filter((c) => c.completo && c.partes[arrId]);
+    return { p, cs, total: cs.reduce((s, c) => s + c.partes[arrId].total, 0) };
+  });
+  const max = Math.max(1, ...cols.map((c) => c.total));
+  if (!cols.length) return null;
+  return (
+    <section className="glass p-3">
+      <div className="flex h-28 items-end gap-2 border-b border-white/10 pb-1">
+        {cols.map((c) => (
+          <div key={c.p} className="flex flex-1 flex-col items-center gap-1" title={`${nombreMes(c.p)}: ${fmtCOP(c.total)}`}>
+            <div className="flex w-full max-w-[36px] flex-col-reverse overflow-hidden rounded-t" style={{ height: `${(c.total / max) * 96}px` }}>
+              {c.cs.map((x) => (
+                <span key={x.cuenta.id} className={COLOR_SERVICIO[x.cuenta.servicio]} style={{ height: `${(x.partes[arrId].total / (c.total || 1)) * 100}%` }} />
+              ))}
+            </div>
+            <span className="text-[10px] capitalize text-gris">{nombreMes(c.p).slice(0, 3)}</span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 flex gap-3 text-[11px] text-gris">
+        {Object.entries(COLOR_SERVICIO).map(([k, v]) => (
+          <span key={k} className="flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${v}`} /> {NOMBRE_SERVICIO[k as keyof typeof NOMBRE_SERVICIO]}</span>
+        ))}
+      </p>
+    </section>
   );
 }
 

@@ -272,11 +272,6 @@ function B_Cruce() {
     <>
       <Barra titulo="Mes a mes · Local 3" atras />
       <div className="p-4">
-        <div className="mb-3 rounded-2xl bg-ambar p-3 text-[#1a1206]">
-          <p className="text-[11px] font-semibold uppercase">Debe hoy</p>
-          <p className="font-display text-3xl font-bold">{fmtCOP(saldoFinal)}</p>
-          <p className="text-[11px]">Vence el 11 de diciembre (5 días)</p>
-        </div>
         <ol className="relative flex flex-col gap-4 border-l border-white/15 pl-4">
           {[...conSaldo].reverse().map((m) => (
             <li key={m.p} className="relative">

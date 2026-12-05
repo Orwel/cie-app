@@ -1,6 +1,6 @@
 'use client';
 
-import { Printer } from 'lucide-react';
+import { Copy, MessageCircle, Printer } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -37,6 +37,7 @@ function Cobro() {
   const [res, setRes] = useState<Respuesta | null>(null);
   const [error, setError] = useState('');
   const [emisor, setEmisor] = useState(EMISOR_VACIO);
+  const [copiado, setCopiado] = useState(false);
 
   useEffect(() => {
     const g = localStorage.getItem(CLAVE_EMISOR);
@@ -78,6 +79,27 @@ function Cobro() {
   const pagosMes = vigentes(datos.pagos).filter((p) => p.arrendatario_id === arr.id && p.periodo === periodo && p.valor > 0);
   const abonosMes = pagosMes.reduce((s, p) => s + p.valor, 0);
   const totalPagar = previo.saldo + totalMes - abonosMes;
+  const EMOJI: Record<string, string> = { ENERGIA: '⚡', AGUA: '💧', GAS: '🔥' };
+  const lineasMsg = calculos.map((c) => {
+    const p = c.partes[arr.id];
+    const nom = `${EMOJI[c.cuenta.servicio]} ${NOMBRE_SERVICIO[c.cuenta.servicio]}`;
+    if (!c.completo) return `${nom}: pendiente (falta el recibo o la lectura)`;
+    const aseoTxt = Math.round(p.aseo) ? ` + ${c.regla?.aseo?.[arr.id] ?? 0} % del aseo` : '';
+    return `${nom}: ${fmtN(p.consumo)} ${c.cuenta.unidad} × $ ${fmtN(c.precioUnitario!, 2)}${aseoTxt} = ${fmtCOP(p.total)}`;
+  });
+  const mensaje = [
+    `Hola 👋 Les comparto la cuenta de servicios públicos de ${nombreMes(periodo)} del ${arr.local}:`,
+    ...lineasMsg,
+    previo.saldo > 0 ? `Saldo pendiente anterior: ${fmtCOP(previo.saldo)}` : previo.saldo < 0 ? `Saldo a favor anterior: ${fmtCOP(-previo.saldo)}` : '',
+    abonosMes ? `Pagos recibidos este mes: ${fmtCOP(abonosMes)}` : '',
+    `*Total a pagar: ${fmtCOP(totalPagar)}*`,
+    /\d/.test(emisor.cuenta)
+      ? `Pago a ${emisor.cuenta.trim()}, dentro de los 5 días siguientes. Por favor envíen el comprobante.`
+      : 'Pago dentro de los 5 días siguientes. Por favor envíen el comprobante.',
+    'Adjunto la cuenta de cobro con las fotos de los recibos y los contadores.',
+  ]
+    .filter(Boolean)
+    .join('\n');
   const numero = `${periodo.slice(0, 7).replace('-', '')}-${arr.local.replace(/\D/g, '') || 'X'}`;
   const hoy = new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -91,7 +113,31 @@ function Cobro() {
         </button>
       </div>
 
-      <article className="mx-auto max-w-[210mm] bg-white p-[14mm] text-[12.5px] leading-relaxed text-black shadow print:shadow-none">
+      <section className="mx-auto mb-4 max-w-[210mm] px-4 print:hidden">
+        <div className="rounded-2xl bg-[#1f3b2d] p-4 text-[14px] leading-relaxed text-white shadow">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-white/60">Mensaje para WhatsApp</p>
+          <p className="whitespace-pre-line">{mensaje}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#25d366] px-4 py-2 text-sm font-semibold text-black"
+            >
+              <MessageCircle size={16} /> Abrir en WhatsApp
+            </a>
+            <button
+              className="inline-flex items-center gap-2 rounded-lg bg-white/15 px-4 py-2 text-sm font-semibold"
+              onClick={() => navigator.clipboard.writeText(mensaje).then(() => setCopiado(true))}
+            >
+              <Copy size={16} /> {copiado ? 'Copiado ✓' : 'Copiar'}
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-white/60">Guarda la cuenta como PDF con «Imprimir / PDF» y adjúntala en el chat: lleva las fotos de recibos y contadores.</p>
+        </div>
+      </section>
+
+      <article className="mx-auto max-w-[210mm] bg-white p-5 text-[12.5px] sm:p-[14mm] print:p-[14mm] leading-relaxed text-black shadow print:shadow-none">
         <header className="flex items-start justify-between border-b-2 border-black pb-3">
           <div>
             <h1 className="text-xl font-bold uppercase tracking-wide">Cuenta de cobro N.º {numero}</h1>
@@ -127,45 +173,68 @@ function Cobro() {
           factura y el reparto pactado en el contrato:
         </p>
 
-        {calculos.map((c) => {
-          const p = c.partes[arr.id];
-          const u = c.cuenta.unidad;
-          return (
-            <section key={c.cuenta.id} className="mt-4 break-inside-avoid">
-              <h2 className="border-b border-black/40 font-semibold">
-                {NOMBRE_SERVICIO[c.cuenta.servicio]} · {c.cuenta.proveedor} · cuenta {c.cuenta.numero_cuenta}
-              </h2>
-              {c.factura ? (
-                <table className="mt-1 w-full tabular-nums">
-                  <tbody className="[&_td]:py-0.5 [&_td:last-child]:text-right">
-                    <tr><td>Factura: periodo {c.factura.periodo_desde ?? '?'} a {c.factura.periodo_hasta ?? '?'}, total {fmtCOP(c.factura.valor_total)}, consumo {fmtN(c.factura.consumo_total)} {u}</td><td /></tr>
-                    {c.lineas.filter((l) => l.submedidor.arrendatario_id === arr.id).map((l) => (
-                      <tr key={l.submedidor.id}>
-                        <td>{l.submedidor.nombre}: lectura anterior {l.anterior !== null ? fmtN(l.anterior) : '—'}, actual {l.actual !== null ? fmtN(l.actual) : '—'} = {l.consumo !== null ? fmtN(l.consumo) : '—'} {u}</td>
-                        <td />
-                      </tr>
-                    ))}
-                    {c.precioUnitario !== null && (
-                      <tr>
-                        <td>
-                          Consumo: {fmtN(p.consumo)} {u} × {fmtCOP(c.precioUnitario)} por {u}
-                          {c.precioOrigen === 'CALCULADO' ? ` (${fmtCOP(c.base)} ÷ ${fmtN(c.factura.consumo_total)} ${u})` : ' (precio de la factura)'}
-                        </td>
-                        <td>{fmtCOP(p.valorConsumo)}</td>
-                      </tr>
+        <div className="-mx-1 overflow-x-auto px-1">
+        <table className="mt-3 w-full text-[11px] tabular-nums sm:text-[13px] print:text-[13px] [&_td+td]:pl-2 [&_th+th]:pl-2">
+          <thead className="border-b border-black text-left text-[9.5px] uppercase leading-tight text-neutral-600 sm:text-[10.5px]">
+            <tr>
+              <th className="py-1">Servicio</th>
+              <th className="hidden text-right sm:table-cell print:table-cell">Lect. anterior</th>
+              <th className="hidden text-right sm:table-cell print:table-cell">Lect. actual</th>
+              <th className="text-right">Consumo</th>
+              <th className="text-right">Precio</th>
+              <th className="text-right">Valor</th>
+            </tr>
+          </thead>
+          {calculos.map((c) => {
+            const p = c.partes[arr.id];
+            const u = c.cuenta.unidad;
+            const l = c.lineas[0];
+            const f = c.factura;
+            const extra = [
+              Math.round(p.aseo) ? `aseo ${fmtCOP(f?.aseo ?? 0)} × ${c.regla?.aseo?.[arr.id] ?? 0}% = ${fmtCOP(p.aseo)}` : '',
+              Math.round(p.fijos) ? `cargos fijos ${fmtCOP(p.fijos)}` : '',
+              Math.round(p.remanente) ? `ajuste ${fmtCOP(p.remanente)}` : '',
+            ].filter(Boolean);
+            const fechas = f?.periodo_desde && f?.periodo_hasta ? ` del ${f.periodo_desde} al ${f.periodo_hasta}` : '';
+            const explicacion = !f
+              ? 'Falta el recibo de este mes.'
+              : `Recibo${fechas}: ${fmtCOP(f.valor_total)}, ${fmtN(f.consumo_total)} ${u}. ` +
+                (c.regla?.resto === arr.id && c.lineas.length
+                  ? `Consumo = ${fmtN(f.consumo_total)} ${u} del recibo − ${fmtN(c.consumoSubmedidores)} ${u} del contador del propietario.`
+                  : c.regla?.resto === arr.id
+                    ? 'Cuenta del local: todo el consumo.'
+                    : `Consumo según el contador ${l?.submedidor.serial ?? 'interno'}.`) +
+                (extra.length ? ` Más ${extra.join(', ')}.` : '');
+            return (
+              <tbody key={c.cuenta.id} className="break-inside-avoid border-b border-black/15 [&_td]:align-top">
+                <tr className="[&_td]:pt-1.5 [&_td]:whitespace-nowrap">
+                  <td>
+                    <b>{NOMBRE_SERVICIO[c.cuenta.servicio]}</b>
+                  </td>
+                  <td className="hidden text-right sm:table-cell print:table-cell">{l?.anterior != null ? fmtN(l.anterior) : '—'}</td>
+                  <td className="hidden text-right sm:table-cell print:table-cell">{l?.actual != null ? fmtN(l.actual) : '—'}</td>
+                  <td className="text-right">{c.precioUnitario !== null ? `${fmtN(p.consumo)} ${u}` : '—'}</td>
+                  <td className="text-right">{c.precioUnitario !== null ? `$ ${fmtN(c.precioUnitario, 2)}` : '—'}</td>
+                  <td className="text-right font-semibold">{c.completo ? fmtCOP(p.total) : 'pendiente'}</td>
+                </tr>
+                <tr>
+                  <td colSpan={6} className="pb-1.5 text-[10px] leading-snug text-neutral-600 sm:text-[10.5px]">
+                    {l?.anterior != null && l?.actual != null && (
+                      <span className="sm:hidden print:hidden">
+                        Contador: {fmtN(l.anterior)} → {fmtN(l.actual)}.{' '}
+                      </span>
                     )}
-                    {Math.round(p.remanente) !== 0 && <tr><td>Parte del remanente (áreas comunes)</td><td>{fmtCOP(p.remanente)}</td></tr>}
-                    {Math.round(p.fijos) !== 0 && <tr><td>Parte de cargos fijos ({fmtCOP(c.factura.cargos_fijos)})</td><td>{fmtCOP(p.fijos)}</td></tr>}
-                    {Math.round(p.aseo) !== 0 && <tr><td>Aseo: {fmtCOP(c.factura.aseo)} × {c.regla?.aseo?.[arr.id] ?? 0}%</td><td>{fmtCOP(p.aseo)}</td></tr>}
-                    <tr className="border-t border-black/20 font-semibold"><td>Subtotal {c.cuenta.proveedor}</td><td>{c.completo ? fmtCOP(p.total) : 'pendiente'}</td></tr>
-                  </tbody>
-                </table>
-              ) : (
-                <p className="text-red-700">Falta la factura de este mes.</p>
-              )}
-            </section>
-          );
-        })}
+                    {c.cuenta.proveedor} {c.cuenta.numero_cuenta}. {explicacion}
+                  </td>
+                </tr>
+              </tbody>
+            );
+          })}
+        </table>
+        </div>
+        <p className="mt-1 text-[10.5px] text-neutral-600">
+          Lectura anterior y actual del contador interno de cada servicio. El precio por unidad es el de cada recibo.
+        </p>
 
         <section className="mt-5 break-inside-avoid border-t-2 border-black pt-2">
           <table className="w-full tabular-nums">

@@ -1,13 +1,13 @@
 'use client';
 
-import { CheckCircle2, ChevronLeft, ChevronRight, Circle, Droplets, Flame, LogOut, Zap } from 'lucide-react';
+import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Circle, LogOut, PartyPopper } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, useSesion, type Respuesta } from '@/components/servicios/cliente';
-import { FormFactura, FormLectura } from '@/components/servicios/Formularios';
 import Evidencia from '@/components/servicios/Evidencia';
+import { FormFactura, FormLectura } from '@/components/servicios/Formularios';
 import PinGate from '@/components/servicios/PinGate';
 import {
-  calcularCuenta,
+  calcularMes,
   facturaVigente,
   fmtCOP,
   fmtN,
@@ -16,41 +16,62 @@ import {
   nombreMes,
   periodoDe,
 } from '@/lib/servicios/calculo';
-import type { Cuenta, Servicio } from '@/lib/servicios/tipos';
-import { NOMBRE_SERVICIO } from '@/lib/servicios/tipos';
+import type { Cuenta, Datos, Factura, Lectura, Servicio, Submedidor } from '@/lib/servicios/tipos';
 
-const ICONO: Record<Servicio, typeof Zap> = { ENERGIA: Zap, AGUA: Droplets, GAS: Flame };
+const CORTO: Record<Servicio, string> = { ENERGIA: 'luz', AGUA: 'agua', GAS: 'gas' };
 
-type Pantalla =
-  | { tipo: 'inicio' }
-  | { tipo: 'cuenta'; cuentaId: string }
-  | { tipo: 'factura'; cuentaId: string; corregir: boolean }
-  | { tipo: 'lectura'; cuentaId: string; subId: string; corregir: boolean };
+/** Un soporte del mes: el recibo de una cuenta o la lectura de un submedidor. */
+type Paso =
+  | { tipo: 'factura'; clave: string; cuenta: Cuenta; titulo: string; hecho: Factura | null }
+  | { tipo: 'lectura'; clave: string; cuenta: Cuenta; sub: Submedidor; titulo: string; hecho: Lectura | null };
+
+function pasosDelMes(datos: Datos, periodo: string): Paso[] {
+  const pasos: Paso[] = [];
+  for (const c of [...datos.cuentas].sort((a, b) => a.orden - b.orden)) {
+    pasos.push({ tipo: 'factura', clave: `f-${c.id}`, cuenta: c, titulo: `Recibo de ${CORTO[c.servicio]}`, hecho: facturaVigente(datos, c.id, periodo) });
+    for (const s of datos.submedidores.filter((m) => m.cuenta_id === c.id).sort((a, b) => a.orden - b.orden)) {
+      pasos.push({
+        tipo: 'lectura',
+        clave: `l-${s.id}`,
+        cuenta: c,
+        sub: s,
+        titulo: `Contador de ${CORTO[c.servicio]}${s.serial ? ` ${s.serial}` : s.arrendatario_id ? '' : ' (propietario)'}`,
+        hecho: lecturaVigente(datos, s.id, periodo),
+      });
+    }
+  }
+  return pasos;
+}
+
+type Pantalla = { tipo: 'tablero' } | { tipo: 'paso'; clave: string; corregir: boolean } | { tipo: 'fin' };
 
 /**
- * Captura mensual de servicios públicos (Álvaro, desde el celular).
- * Por cada cuenta: foto y datos de la factura, y foto y lectura de cada submedidor.
+ * Captura mensual de servicios desde el celular. El mes se ve como un tablero de
+ * soportes (recibos y contadores) y se llena paso a paso: foto, número, siguiente.
  */
 export default function CapturaServicios() {
   const { pin, setPin, nombre, setNombre, listo } = useSesion();
   const [res, setRes] = useState<Respuesta | null>(null);
   const [periodo, setPeriodo] = useState(() => periodoDe(new Date()));
-  const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'inicio' });
+  const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'tablero' });
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState('');
 
   const cargar = useCallback(
-    async (p = pin, n = nombre) => {
-      if (!p) return;
+    async (p = pin, n = nombre): Promise<Respuesta | null> => {
+      if (!p) return null;
       setCargando(true);
       setError('');
       try {
-        setRes(await api<Respuesta>(p, n, `/api/servicios/datos?periodo=${periodo}`));
+        const r = await api<Respuesta>(p, n, `/api/servicios/datos?periodo=${periodo}`);
+        setRes(r);
+        return r;
       } catch (e) {
         const err = e as Error & { status?: number };
         if (err.status === 401) setPin(null);
         setError(err.message);
+        return null;
       } finally {
         setCargando(false);
       }
@@ -87,33 +108,19 @@ export default function CapturaServicios() {
     );
   }
 
-  const { datos } = res;
-  const cuentas = [...datos.cuentas].sort((a, b) => a.orden - b.orden);
-  const cuentaDe = (id: string) => cuentas.find((c) => c.id === id)!;
-  const subsDe = (c: Cuenta) => datos.submedidores.filter((s) => s.cuenta_id === c.id).sort((a, b) => a.orden - b.orden);
+  const { datos, fotos } = res;
+  const pasos = pasosDelMes(datos, periodo);
+  const hechos = pasos.filter((p) => p.hecho).length;
+  const siguiente = pasos.find((p) => !p.hecho);
 
-  const listo_ = async (msg: string, volverA: Pantalla) => {
-    await cargar();
+  // Al guardar, pasa solo al siguiente soporte pendiente.
+  const guardado = async (msg: string) => {
+    const r = await cargar();
     setAviso(msg);
-    setPantalla(volverA);
-    setTimeout(() => setAviso(''), 4000);
+    setTimeout(() => setAviso(''), 3000);
+    const prox = r ? pasosDelMes(r.datos, periodo).find((p) => !p.hecho) : null;
+    setPantalla(prox ? { tipo: 'paso', clave: prox.clave, corregir: false } : { tipo: 'fin' });
   };
-
-  const Encabezado = ({ titulo, volver }: { titulo: string; volver?: Pantalla }) => (
-    <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-white/[0.06] bg-noche/90 px-3 py-3 backdrop-blur">
-      {volver ? (
-        <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.06]" onClick={() => setPantalla(volver)} aria-label="Volver">
-          <ChevronLeft />
-        </button>
-      ) : null}
-      <h1 className="flex-1 truncate font-display text-lg font-semibold">{titulo}</h1>
-      {!volver && (
-        <button className="flex h-11 items-center gap-1 rounded-xl px-3 text-xs text-gris" onClick={() => { setPin(null); setRes(null); }}>
-          <LogOut size={16} /> Salir
-        </button>
-      )}
-    </header>
-  );
 
   const contenedor = (hijos: React.ReactNode) => (
     <main className="min-h-[100dvh] bg-noche pb-16 text-crema">
@@ -129,219 +136,195 @@ export default function CapturaServicios() {
     </main>
   );
 
-  // ------------------------------------------------------------------ inicio
-  if (pantalla.tipo === 'inicio') {
+  const calc = calcularMes(datos, periodo);
+  const totalLocal = calc.reduce((s, c) => s + Object.values(c.partes).reduce((a, p) => a + (c.completo ? p.total : 0), 0), 0);
+  const pendientes = calc.filter((c) => !c.completo && Object.keys(c.partes).length);
+
+  // ------------------------------------------------------------------ paso
+  const i = pantalla.tipo === 'paso' ? pasos.findIndex((p) => p.clave === pantalla.clave) : -1;
+  if (pantalla.tipo === 'paso' && i >= 0) {
+    const paso = pasos[i];
+    const corrige = pantalla.corregir ? paso.hecho : null;
     return contenedor(
       <>
-        <Encabezado titulo="Servicios · Local 3" />
-        <div className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-5">
-          <div className="glass flex items-center justify-between p-2">
-            <button className="flex h-12 w-12 items-center justify-center rounded-xl active:bg-white/10" onClick={() => setPeriodo(moverPeriodo(periodo, -1))} aria-label="Mes anterior">
+        <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-noche/90 px-4 pb-3 pt-3 backdrop-blur">
+          <div className="flex items-center gap-2">
+            <button className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/[0.06]" onClick={() => setPantalla({ tipo: 'tablero' })} aria-label="Volver al tablero">
               <ChevronLeft />
             </button>
-            <div className="text-center">
-              <p className="text-xs uppercase tracking-[0.18em] text-gris">Mes de cobro</p>
-              <p className="font-display text-xl font-semibold capitalize">{nombreMes(periodo)}</p>
-            </div>
-            <button className="flex h-12 w-12 items-center justify-center rounded-xl active:bg-white/10" onClick={() => setPeriodo(moverPeriodo(periodo, 1))} aria-label="Mes siguiente">
-              <ChevronRight />
-            </button>
+            <p className="flex-1 text-xs uppercase tracking-[0.18em] text-gris">
+              <span className="capitalize">{nombreMes(periodo)}</span> · paso {i + 1} de {pasos.length}
+            </p>
           </div>
-          <p className="text-sm text-gris">
-            Cuando llegue cada factura: tómale foto y, el mismo día, toma foto a cada submedidor y copia la lectura.
-          </p>
-          {cargando && <p className="text-sm text-gris">Cargando…</p>}
-          {cuentas.map((c) => {
-            const Icono = ICONO[c.servicio];
-            const f = facturaVigente(datos, c.id, periodo);
-            const subs = subsDe(c);
-            const hechas = subs.filter((s) => lecturaVigente(datos, s.id, periodo)).length;
-            const todo = !!f && hechas === subs.length;
-            return (
-              <button
-                key={c.id}
-                onClick={() => setPantalla({ tipo: 'cuenta', cuentaId: c.id })}
-                className={`glass flex items-center gap-4 p-4 text-left active:scale-[0.99] ${todo ? 'border-verde/50' : ''}`}
-              >
-                <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${todo ? 'bg-verde/25 text-crema' : 'bg-ambar/15 text-ambar'}`}>
-                  <Icono />
-                </span>
-                <span className="flex-1">
-                  <span className="block font-semibold">
-                    {NOMBRE_SERVICIO[c.servicio]} · {c.proveedor}
-                  </span>
-                  <span className="block text-xs text-gris">Cuenta {c.numero_cuenta}</span>
-                  <span className="mt-1 flex gap-3 text-xs">
-                    <Estado ok={!!f} texto="Factura" />
-                    {subs.length > 0 && <Estado ok={hechas === subs.length} texto={`Lecturas ${hechas}/${subs.length}`} />}
-                  </span>
-                </span>
-                <ChevronRight className="text-gris" />
+          <div className="mt-3 flex gap-1" aria-hidden>
+            {pasos.map((p, j) => (
+              <span key={p.clave} className={`h-1.5 flex-1 rounded-full ${j === i ? 'bg-ambar' : p.hecho ? 'bg-verde' : 'bg-white/10'}`} />
+            ))}
+          </div>
+        </header>
+        <div className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-5">
+          <div>
+            <h1 className="font-display text-3xl font-semibold leading-tight">
+              {corrige ? 'Corregir ' : ''}
+              {paso.titulo}
+            </h1>
+            <p className="mt-1 text-sm text-gris">
+              {paso.cuenta.proveedor} · cuenta {paso.cuenta.numero_cuenta}
+              {paso.tipo === 'factura' && paso.cuenta.medidor_proveedor ? ` · medidor ${paso.cuenta.medidor_proveedor}` : ''}
+            </p>
+          </div>
+          {paso.hecho && !corrige ? (
+            <div className="flex flex-col gap-3">
+              <p className="rounded-xl bg-verde/15 p-3 text-sm">Este soporte ya está registrado.</p>
+              <button className="btn-glass" onClick={() => setPantalla({ tipo: 'paso', clave: paso.clave, corregir: true })}>
+                Corregir
               </button>
-            );
-          })}
+            </div>
+          ) : paso.tipo === 'factura' ? (
+            <FormFactura
+              key={`${paso.clave}-${pantalla.corregir}`}
+              pin={pin}
+              nombre={nombre}
+              cuenta={paso.cuenta}
+              periodo={periodo}
+              corrige={corrige as Factura | null}
+              onListo={() => guardado(corrige ? 'Corrección guardada ✓' : 'Recibo guardado ✓')}
+              onCancelar={() => setPantalla({ tipo: 'tablero' })}
+            />
+          ) : (
+            <FormLectura
+              key={`${paso.clave}-${pantalla.corregir}`}
+              pin={pin}
+              nombre={nombre}
+              datos={datos}
+              cuenta={paso.cuenta}
+              sub={paso.sub}
+              periodo={periodo}
+              corrige={corrige as Lectura | null}
+              onListo={() => guardado(corrige ? 'Corrección guardada ✓' : 'Lectura guardada ✓')}
+              onCancelar={() => setPantalla({ tipo: 'tablero' })}
+            />
+          )}
+          <ol className="mt-2 flex flex-col gap-1.5 text-sm">
+            {pasos.map((p, j) => (
+              <li key={p.clave}>
+                <button
+                  className={`flex items-center gap-2 ${j === i ? 'text-crema' : p.hecho ? 'text-[#7fd1ae]' : 'text-gris'}`}
+                  onClick={() => setPantalla({ tipo: 'paso', clave: p.clave, corregir: false })}
+                >
+                  {p.hecho ? <CheckCircle2 size={16} /> : <Circle size={16} />} {p.titulo}
+                </button>
+              </li>
+            ))}
+          </ol>
         </div>
       </>
     );
   }
 
-  const cuenta = cuentaDe(pantalla.cuentaId);
-  const factura = facturaVigente(datos, cuenta.id, periodo);
-  const volverCuenta: Pantalla = { tipo: 'cuenta', cuentaId: cuenta.id };
-
-  // ------------------------------------------------------------------ factura
-  if (pantalla.tipo === 'factura') {
+  // ------------------------------------------------------------------ fin
+  if (pantalla.tipo === 'fin') {
     return contenedor(
-      <>
-        <Encabezado titulo={`${pantalla.corregir ? 'Corregir' : 'Factura'} ${cuenta.proveedor}`} volver={volverCuenta} />
-        <div className="mx-auto max-w-lg px-4 py-5">
-          <p className="mb-4 text-sm capitalize text-gris">{nombreMes(periodo)}</p>
-          <FormFactura
-            pin={pin}
-            nombre={nombre}
-            cuenta={cuenta}
-            periodo={periodo}
-            corrige={pantalla.corregir ? factura : null}
-            onListo={() => listo_('Factura guardada ✓', volverCuenta)}
-            onCancelar={() => setPantalla(volverCuenta)}
-          />
+      <div className="mx-auto flex max-w-sm flex-col items-center gap-4 px-6 py-16 text-center">
+        <PartyPopper size={56} className="text-ambar" aria-hidden />
+        <h1 className="font-display text-3xl font-semibold">¡Mes completo!</h1>
+        <p className="text-gris">
+          Quedaron guardados los {pasos.length} soportes de <span className="capitalize">{nombreMes(periodo)}</span> con sus fotos.
+        </p>
+        <div className="glass w-full p-4">
+          <p className="text-sm text-gris">Le corresponde al Local 3</p>
+          <p className="font-display text-3xl font-semibold">{fmtCOP(totalLocal)}</p>
         </div>
-      </>
+        <button className="btn-ambar w-full" onClick={() => setPantalla({ tipo: 'tablero' })}>
+          Ver el tablero
+        </button>
+      </div>
     );
   }
 
-  // ------------------------------------------------------------------ lectura
-  if (pantalla.tipo === 'lectura') {
-    const sub = datos.submedidores.find((s) => s.id === pantalla.subId)!;
-    return contenedor(
-      <>
-        <Encabezado titulo={pantalla.corregir ? `Corregir lectura` : sub.nombre} volver={volverCuenta} />
-        <div className="mx-auto max-w-lg px-4 py-5">
-          <p className="mb-4 text-sm text-gris">
-            <span className="capitalize">{nombreMes(periodo)}</span> · {cuenta.proveedor} {cuenta.numero_cuenta}
-            {sub.serial ? ` · serial ${sub.serial}` : ''}
-          </p>
-          <FormLectura
-            pin={pin}
-            nombre={nombre}
-            datos={datos}
-            cuenta={cuenta}
-            sub={sub}
-            periodo={periodo}
-            corrige={pantalla.corregir ? lecturaVigente(datos, sub.id, periodo) : null}
-            onListo={() => listo_('Lectura guardada ✓', volverCuenta)}
-            onCancelar={() => setPantalla(volverCuenta)}
-          />
-        </div>
-      </>
-    );
-  }
-
-  // ------------------------------------------------------------------ cuenta
-  const calc = calcularCuenta(datos, cuenta, periodo);
-  const nombres = Object.fromEntries(datos.arrendatarios.map((a) => [a.id, a.nombre]));
+  // ------------------------------------------------------------------ tablero
   return contenedor(
     <>
-      <Encabezado titulo={`${NOMBRE_SERVICIO[cuenta.servicio]} · ${cuenta.proveedor}`} volver={{ tipo: 'inicio' }} />
-      <div className="mx-auto flex max-w-lg flex-col gap-5 px-4 py-5">
-        <p className="text-sm text-gris">
-          <span className="capitalize">{nombreMes(periodo)}</span> · cuenta {cuenta.numero_cuenta}
-          {cuenta.medidor_proveedor ? ` · medidor ${cuenta.medidor_proveedor}` : ''}
-        </p>
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-white/[0.06] bg-noche/90 px-4 py-3 backdrop-blur">
+        <h1 className="flex-1 font-display text-lg font-semibold">Servicios · Local 3</h1>
+        <button className="flex h-11 items-center gap-1 rounded-xl px-3 text-xs text-gris" onClick={() => { setPin(null); setRes(null); }}>
+          <LogOut size={16} /> Salir
+        </button>
+      </header>
+      <div className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-5">
+        <div className="glass flex items-center justify-between p-2">
+          <button className="flex h-12 w-12 items-center justify-center rounded-xl active:bg-white/10" onClick={() => setPeriodo(moverPeriodo(periodo, -1))} aria-label="Mes anterior">
+            <ChevronLeft />
+          </button>
+          <div className="text-center">
+            <p className="text-xs uppercase tracking-[0.18em] text-gris">Mes de cobro</p>
+            <p className="font-display text-xl font-semibold capitalize">{nombreMes(periodo)}</p>
+          </div>
+          <button className="flex h-12 w-12 items-center justify-center rounded-xl active:bg-white/10" onClick={() => setPeriodo(moverPeriodo(periodo, 1))} aria-label="Mes siguiente">
+            <ChevronRight />
+          </button>
+        </div>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xs uppercase tracking-[0.18em] text-gris">1. Factura</h2>
-          {factura ? (
-            <div className="glass flex flex-col gap-3 p-4">
-              <div className="flex gap-3">
-                <Evidencia url={res.fotos[factura.foto_path]} ruta={factura.foto_path} titulo={`Factura ${cuenta.proveedor}`} />
-                <div className="flex-1 text-sm">
-                  <p className="text-lg font-semibold">{fmtCOP(factura.valor_total)}</p>
-                  <p className="text-gris">
-                    {fmtN(factura.consumo_total)} {cuenta.unidad}
-                    {factura.fecha_vencimiento ? ` · vence ${factura.fecha_vencimiento}` : ''}
-                  </p>
-                  <p className="mt-1 text-xs text-gris">Registrada por {factura.registrado_por.replace(/^\w+: /, '')}</p>
-                </div>
-              </div>
-              <button className="btn-glass min-h-[44px] text-sm" onClick={() => setPantalla({ tipo: 'factura', cuentaId: cuenta.id, corregir: true })}>
-                Corregir factura
-              </button>
-            </div>
-          ) : (
-            <button className="btn-ambar text-lg" onClick={() => setPantalla({ tipo: 'factura', cuentaId: cuenta.id, corregir: false })}>
-              Registrar factura
-            </button>
-          )}
-        </section>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <p className="text-sm text-gris">Soportes del mes</p>
+            <p className="text-sm font-semibold">{hechos} de {pasos.length}</p>
+          </div>
+          <div className="mt-2 flex gap-1" aria-hidden>
+            {pasos.map((p) => <span key={p.clave} className={`h-1.5 flex-1 rounded-full ${p.hecho ? 'bg-verde' : 'bg-white/10'}`} />)}
+          </div>
+        </div>
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xs uppercase tracking-[0.18em] text-gris">2. Submedidores</h2>
-          {subsDe(cuenta).length === 0 && <p className="text-sm text-gris">Esta cuenta no tiene submedidor: solo la factura.</p>}
-          {subsDe(cuenta).map((s) => {
-            const l = lecturaVigente(datos, s.id, periodo);
-            const linea = calc.lineas.find((x) => x.submedidor.id === s.id);
-            return l ? (
-              <div key={s.id} className="glass flex flex-col gap-3 p-4">
-                <div className="flex gap-3">
-                  <Evidencia url={res.fotos[l.foto_path]} ruta={l.foto_path} titulo={s.nombre} />
-                  <div className="flex-1 text-sm">
-                    <p className="font-semibold">{s.nombre}</p>
-                    <p className="text-gris tabular-nums">
-                      {fmtN(linea?.anterior ?? l.lectura_anterior)} → {fmtN(l.lectura_actual)}
-                    </p>
-                    <p className="font-semibold tabular-nums">
-                      Consumo {fmtN(linea?.consumo ?? l.lectura_actual - l.lectura_anterior)} {cuenta.unidad}
-                    </p>
-                  </div>
-                </div>
-                <button className="btn-glass min-h-[44px] text-sm" onClick={() => setPantalla({ tipo: 'lectura', cuentaId: cuenta.id, subId: s.id, corregir: true })}>
-                  Corregir lectura
+        {siguiente ? (
+          <button className="btn-ambar text-lg" onClick={() => setPantalla({ tipo: 'paso', clave: siguiente.clave, corregir: false })}>
+            {hechos ? 'Seguir' : 'Empezar'}: {siguiente.titulo} →
+          </button>
+        ) : (
+          <p className="rounded-xl bg-verde/15 p-3 text-center text-sm">Mes completo ✓ Toca un cuadro para revisar o corregir.</p>
+        )}
+        {cargando && <p className="text-sm text-gris">Cargando…</p>}
+
+        <div className="grid grid-cols-2 gap-3">
+          {pasos.map((p) => {
+            const abrir = () => setPantalla({ tipo: 'paso', clave: p.clave, corregir: false });
+            if (!p.hecho) {
+              return (
+                <button
+                  key={p.clave}
+                  onClick={abrir}
+                  className="flex min-h-[170px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-ambar/50 bg-ambar/5 p-3 text-center text-ambar active:scale-[0.99]"
+                >
+                  <Camera size={28} />
+                  <span className="font-semibold leading-tight">{p.titulo}</span>
+                </button>
+              );
+            }
+            const valor =
+              p.tipo === 'factura'
+                ? fmtCOP(p.hecho.valor_total)
+                : `${fmtN((p.hecho as Lectura).lectura_actual)} ${p.cuenta.unidad}`;
+            return (
+              <div key={p.clave} className="flex flex-col overflow-hidden rounded-2xl border border-verde/40 bg-white/[0.03]">
+                <Evidencia url={fotos[p.hecho.foto_path]} ruta={p.hecho.foto_path} titulo={p.titulo} tamano="h-24 w-full rounded-none" />
+                <button onClick={abrir} className="flex flex-1 flex-col items-start p-2.5 text-left">
+                  <span className="flex items-center gap-1 text-xs text-[#7fd1ae]">
+                    <CheckCircle2 size={13} /> {p.titulo}
+                  </span>
+                  <span className="font-display text-lg font-semibold tabular-nums">{valor}</span>
                 </button>
               </div>
-            ) : (
-              <button
-                key={s.id}
-                className="btn-ambar text-lg"
-                onClick={() => setPantalla({ tipo: 'lectura', cuentaId: cuenta.id, subId: s.id, corregir: false })}
-              >
-                Leer {s.nombre}
-              </button>
             );
           })}
-        </section>
+        </div>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-xs uppercase tracking-[0.18em] text-gris">3. Resultado</h2>
-          {calc.completo ? (
-            <div className="glass flex flex-col gap-2 p-4 text-sm">
-              {Object.entries(calc.partes).map(([id, p]) => (
-                <p key={id} className="flex justify-between gap-3">
-                  <span>{nombres[id] ?? id}</span>
-                  <b className="tabular-nums">{fmtCOP(p.total)}</b>
-                </p>
-              ))}
-              <p className="flex justify-between gap-3 text-gris">
-                <span>Propietario (áreas comunes)</span>
-                <span className="tabular-nums">{fmtCOP(calc.propietario)}</span>
-              </p>
-              {calc.avisos.map((a) => (
-                <p key={a} className="text-xs text-ambar-claro">⚠ {a}</p>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-gris">Falta: {calc.faltan.join(', ') || calc.avisos.join(' ')}</p>
+        <div className="glass flex flex-col gap-1 p-4">
+          <p className="text-sm text-gris">Le corresponde al Local 3 este mes</p>
+          <p className="font-display text-3xl font-semibold tabular-nums">{fmtCOP(totalLocal)}</p>
+          {pendientes.length > 0 && (
+            <p className="text-xs text-ambar-claro">Sin contar: {pendientes.map((c) => CORTO[c.cuenta.servicio]).join(', ')} (faltan soportes)</p>
           )}
-        </section>
+        </div>
       </div>
     </>
-  );
-}
-
-function Estado({ ok, texto }: { ok: boolean; texto: string }) {
-  return (
-    <span className={`flex items-center gap-1 ${ok ? 'text-[#7fd1ae]' : 'text-gris'}`}>
-      {ok ? <CheckCircle2 size={14} /> : <Circle size={14} />} {texto}
-    </span>
   );
 }

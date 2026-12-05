@@ -29,7 +29,7 @@ export default function Evidencia({
   }
   return (
     <>
-      <button type="button" onClick={() => setAbierta(true)} className="shrink-0" aria-label={`Ver foto: ${titulo}`}>
+      <button type="button" onClick={() => setAbierta(true)} className={`shrink-0 ${tamano.includes('w-full') ? 'block w-full' : ''}`} aria-label={`Ver foto: ${titulo}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt={titulo} className={`${tamano} rounded-xl object-cover`} />
       </button>
