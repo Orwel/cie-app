@@ -166,7 +166,7 @@ export interface CalculoCuenta {
   propietario: number;
 }
 
-const REGLA_POR_DEFECTO: ReglaReparto = { aseo: {}, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO' };
+const REGLA_POR_DEFECTO: ReglaReparto = { resto: PROPIETARIO, aseo: {}, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO' };
 
 export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): CalculoCuenta {
   const subs = datos.submedidores
@@ -204,7 +204,11 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     return { submedidor: s, lectura, anterior, anteriorOrigen: origen, actual, consumo, valor: null };
   });
 
-  const arrendatarios = Array.from(new Set(subs.map((s) => s.arrendatario_id).filter(Boolean) as string[]));
+  // A quién le toca el consumo que no mide ningún submedidor (factura − submedidores).
+  const resto = regla.resto && regla.resto !== PROPIETARIO ? regla.resto : null;
+  const arrendatarios = Array.from(
+    new Set([...(subs.map((s) => s.arrendatario_id).filter(Boolean) as string[]), ...(resto ? [resto] : [])])
+  );
   const partes: Record<string, ParteArrendatario> = {};
   for (const a of arrendatarios) partes[a] = { consumo: 0, valorConsumo: 0, remanente: 0, fijos: 0, aseo: 0, total: 0 };
 
@@ -259,14 +263,20 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     }
   }
   consumoSub = redondear(consumoSub, 3);
-  if (consumoFactura > 0 && consumoSub > consumoFactura) {
+  const consumoResto = redondear(consumoFactura - consumoSub, 3);
+  if (consumoFactura > 0 && consumoResto < 0) {
     avisos.push(
       `Los submedidores suman ${fmtN(consumoSub)} ${cuenta.unidad}, más que la factura (${fmtN(consumoFactura)} ${cuenta.unidad}). Revisa si los periodos coinciden.`
     );
   }
+  if (resto && partes[resto]) {
+    partes[resto].consumo += consumoResto;
+    partes[resto].valorConsumo += precio !== null ? consumoResto * precio : 0;
+  }
 
-  const valorArrendatarios = arrendatarios.reduce((s, a) => s + partes[a].valorConsumo, 0);
-  const valorRemanente = baseConsumo - valorArrendatarios;
+  // Diferencia de dinero entre la base y consumo × precio (contribuciones, subsidios,
+  // redondeos de la empresa). Es 0 cuando el precio se saca de base ÷ consumo.
+  const valorRemanente = precio !== null ? baseConsumo - consumoFactura * precio : 0;
   const consumoPorArr = Object.fromEntries(arrendatarios.map((a) => [a, partes[a].consumo]));
 
   const rem = repartir(valorRemanente, regla.remanente, arrendatarios, consumoPorArr, consumoFactura || consumoSub);
@@ -281,7 +291,8 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     if (partes[a].total < 0) avisos.push('Una parte quedó negativa: revisa las lecturas y la factura.');
   }
 
-  const completo = faltan.length === 0 && precio !== null && !lineas.some((l) => (l.consumo ?? 0) < 0);
+  const completo =
+    faltan.length === 0 && precio !== null && !lineas.some((l) => (l.consumo ?? 0) < 0) && !(resto && consumoResto < 0);
   return {
     ...base,
     completo,
@@ -289,7 +300,7 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     precioOrigen,
     base: baseConsumo,
     consumoSubmedidores: consumoSub,
-    consumoRemanente: redondear(consumoFactura - consumoSub, 3),
+    consumoRemanente: consumoResto,
     valorRemanente,
     partes,
     propietario: Math.round(total - arrendatarios.reduce((s, a) => s + partes[a].total, 0)),

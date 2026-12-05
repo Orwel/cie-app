@@ -42,3 +42,4 @@ next-env.d.ts
 
 # datos locales del módulo de servicios (modo desarrollo)
 /.servicios-local/
+/prototipos-servicios/

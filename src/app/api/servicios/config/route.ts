@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 /**
  * Configuración (solo admin). Todo es inserción: una regla nueva rige desde su
  * mes sin borrar la anterior; un submedidor nuevo se suma a la cuenta.
- *   { tipo: 'regla', cuenta_id, vigente_desde, regla, nota }
+ *   { tipo: 'regla', cuenta_id, vigente_desde, regla: { resto, aseo, fijos, remanente }, nota }
  *   { tipo: 'submedidor', cuenta_id, nombre, arrendatario_id, serial, lectura_inicial }
  */
 export async function POST(request: Request) {
@@ -28,13 +28,14 @@ export async function POST(request: Request) {
         x === 'PROPIETARIO' || x === 'PROPORCIONAL' || x === 'IGUAL' ||
         (typeof x === 'object' && x !== null && Object.entries(x).every(([k, v]) => ids.has(k) && Number(v) >= 0 && Number(v) <= 100) &&
           Object.values(x).reduce((a, b) => a + Number(b), 0) <= 100);
-      if (!r || !repartoOk(r.fijos) || !repartoOk(r.remanente) || !repartoOk(r.aseo ?? {}) || typeof r.aseo !== 'object') {
+      if (!r || !(r.resto === 'PROPIETARIO' || ids.has(r.resto))) return error('Elige de quién es el consumo que no mide ningún submedidor.');
+      if (!repartoOk(r.fijos) || !repartoOk(r.remanente) || !repartoOk(r.aseo ?? {}) || typeof r.aseo !== 'object') {
         return error('Regla inválida: los porcentajes van de 0 a 100 y no pueden sumar más de 100.');
       }
       const nueva = await registrar(s, 'sp_reglas', {
         cuenta_id: cuenta.id,
         vigente_desde: body.vigente_desde,
-        regla: { aseo: r.aseo, fijos: r.fijos, remanente: r.remanente },
+        regla: { resto: r.resto, aseo: r.aseo, fijos: r.fijos, remanente: r.remanente },
         nota: typeof body.nota === 'string' ? body.nota.slice(0, 300) : null,
       }, 'CONFIGURAR');
       return NextResponse.json({ regla: nueva }, { status: 201 });
@@ -52,6 +53,8 @@ export async function POST(request: Request) {
         arrendatario_id: body.arrendatario_id || null,
         serial: body.serial ? String(body.serial).slice(0, 60) : null,
         lectura_inicial: inicial,
+        lectura_inicial_fecha: /^\d{4}-\d{2}-\d{2}$/.test(body.lectura_inicial_fecha ?? '') ? body.lectura_inicial_fecha : null,
+        instrucciones: body.instrucciones ? String(body.instrucciones).slice(0, 300) : null,
         orden: datos.submedidores.filter((m) => m.cuenta_id === cuenta.id).length + 1,
       });
       await s.store.insertar('sp_auditoria', {

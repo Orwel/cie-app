@@ -32,6 +32,9 @@ export interface Submedidor {
   arrendatario_id: string | null;
   serial: string | null;
   lectura_inicial: number | null;
+  lectura_inicial_fecha: string | null;
+  /** Lo que Álvaro debe saber al leerlo (p. ej. «los dígitos rojos son litros»). */
+  instrucciones: string | null;
   orden: number;
   creado_en: string;
 }
@@ -40,6 +43,12 @@ export interface Submedidor {
 export type Reparto = 'PROPIETARIO' | 'PROPORCIONAL' | 'IGUAL' | Record<string, number>;
 
 export interface ReglaReparto {
+  /**
+   * Dueño del consumo que no mide ningún submedidor (consumo de la factura − submedidores):
+   * 'PROPIETARIO' (luz: el submedidor mide al arrendatario, el resto son áreas comunes)
+   * o el id de un arrendatario (agua: el submedidor mide al propietario; gas: sin submedidor).
+   */
+  resto: string;
   /** % del aseo para cada arrendatario (el resto, propietario). */
   aseo: Record<string, number>;
   fijos: Reparto;

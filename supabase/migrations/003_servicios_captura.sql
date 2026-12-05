@@ -69,12 +69,15 @@ create table if not exists public.sp_submedidores (
   arrendatario_id uuid references public.sp_arrendatarios(id),  -- null = área común / propietario
   serial text,
   lectura_inicial numeric(14, 3),      -- primera lectura conocida (si no hay historial)
+  lectura_inicial_fecha date,
+  instrucciones text,                  -- lo que hay que saber al leerlo
   orden int not null default 0,
   creado_en timestamptz not null default now()
 );
 
 -- Regla de reparto por cuenta, versionada: rige desde `vigente_desde` (YYYY-MM-01).
 -- regla = {
+--   "resto": "PROPIETARIO" | "<arrendatario_id>",        -- dueño del consumo que no mide ningún submedidor
 --   "aseo": { "<arrendatario_id>": 50 },                 -- % del aseo para cada arrendatario (resto: propietario)
 --   "fijos": "PROPIETARIO" | "PROPORCIONAL" | { "<arrendatario_id>": pct },
 --   "remanente": "PROPIETARIO" | "PROPORCIONAL" | { "<arrendatario_id>": pct }
@@ -212,28 +215,32 @@ insert into public.sp_arrendatarios (id, nombre, local, inmueble, contrato) valu
 on conflict (id) do nothing;
 
 insert into public.sp_cuentas (id, servicio, proveedor, numero_cuenta, unidad, medidor_proveedor, inmueble, orden) values
-  ('5c000000-0000-4000-8000-000000000001', 'ENERGIA', 'Enel', '0521937-7', 'kWh', null, 'Edificio Elisa, Cra 15 #76-18', 1),
+  ('5c000000-0000-4000-8000-000000000001', 'ENERGIA', 'Enel', '0521937-7', 'kWh', '019-56252009', 'Edificio Elisa, Cra 15 #76-18', 1),
   ('5c000000-0000-4000-8000-000000000002', 'AGUA', 'Acueducto EAAB', '11527301', 'm³', null, 'Edificio Elisa, Cra 15 #76-18', 2),
-  ('5c000000-0000-4000-8000-000000000003', 'GAS', 'Vanti', '64211690', 'm³', '010620200003686311', 'Edificio Elisa, Cra 15 #76-18', 3)
+  ('5c000000-0000-4000-8000-000000000003', 'GAS', 'Vanti', '64211690', 'm³', '010620200003686311', 'Edificio Elisa, Cra 15 #76-18 (LOC 01)', 3)
 on conflict (id) do nothing;
 
--- Un submedidor interno por cuenta para el Local 3. Si hay más (áreas comunes,
--- otro local), se agregan desde /admin/servicios.
-insert into public.sp_submedidores (id, cuenta_id, nombre, arrendatario_id, orden) values
-  ('5d000000-0000-4000-8000-000000000001', '5c000000-0000-4000-8000-000000000001', 'Submedidor Local 3 (energía)', '3d0c3c1e-0000-4000-8000-000000000003', 1),
-  ('5d000000-0000-4000-8000-000000000002', '5c000000-0000-4000-8000-000000000002', 'Submedidor Local 3 (agua)', '3d0c3c1e-0000-4000-8000-000000000003', 1),
-  ('5d000000-0000-4000-8000-000000000003', '5c000000-0000-4000-8000-000000000003', 'Submedidor Local 3 (gas)', '3d0c3c1e-0000-4000-8000-000000000003', 1)
+-- Submedidores internos (cláusula novena del contrato N.75):
+--   luz: el submedidor 23016595 mide el consumo del Local 3; el resto son áreas comunes.
+--   agua: el submedidor AWA mide el consumo del PROPIETARIO; el resto es del Local 3.
+--   gas: sin submedidor; la cuenta es del local.
+insert into public.sp_submedidores (id, cuenta_id, nombre, arrendatario_id, serial, lectura_inicial, lectura_inicial_fecha, instrucciones, orden) values
+  ('5d000000-0000-4000-8000-000000000001', '5c000000-0000-4000-8000-000000000001', 'Submedidor Local 3 (luz)',
+   '3d0c3c1e-0000-4000-8000-000000000003', '23016595', 6992.16, '2025-04-26',
+   'Trifásico Xtreme DTS5558. La pantalla va rotando: espera a que salga el total en kWh y toma la foto en ese momento.', 1),
+  ('5d000000-0000-4000-8000-000000000002', '5c000000-0000-4000-8000-000000000002', 'Submedidor propietario (agua, AWA)',
+   null, null, 6.934, '2025-03-10',
+   'Mide lo del propietario. Los dígitos negros son m³ y los rojos son litros: si ves 6 en negro y 934 en rojo, escribe 6,934.', 1)
 on conflict (id) do nothing;
 
--- Regla inicial (cláusula 9): consumo según submedidor, aseo 50/50, el remanente
--- (áreas comunes) lo asume el propietario y los cargos fijos se reparten en proporción
--- al consumo de cada uno. Se cambia desde el admin.
+-- Reglas iniciales: la arrendataria paga su consumo al precio por unidad de cada
+-- factura y el 50 % del aseo. Rigen desde el contrato (01-feb-2026).
 insert into public.sp_reglas (cuenta_id, vigente_desde, regla, nota, registrado_por)
-select c.id, date '2026-01-01',
-       jsonb_build_object(
-         'aseo', jsonb_build_object('3d0c3c1e-0000-4000-8000-000000000003', 50),
-         'fijos', 'PROPORCIONAL',
-         'remanente', 'PROPIETARIO'),
-       'Regla inicial según contrato N.75, cláusula 9', 'migración 003'
+select c.id, date '2026-02-01', r.regla, 'Contrato N.75, cláusula novena', 'migración 003'
 from public.sp_cuentas c
-where not exists (select 1 from public.sp_reglas r where r.cuenta_id = c.id);
+join (values
+  ('5c000000-0000-4000-8000-000000000001'::uuid, '{"resto":"PROPIETARIO","aseo":{"3d0c3c1e-0000-4000-8000-000000000003":50},"fijos":"PROPIETARIO","remanente":"PROPIETARIO"}'::jsonb),
+  ('5c000000-0000-4000-8000-000000000002'::uuid, '{"resto":"3d0c3c1e-0000-4000-8000-000000000003","aseo":{"3d0c3c1e-0000-4000-8000-000000000003":50},"fijos":"PROPIETARIO","remanente":"PROPIETARIO"}'::jsonb),
+  ('5c000000-0000-4000-8000-000000000003'::uuid, '{"resto":"3d0c3c1e-0000-4000-8000-000000000003","aseo":{"3d0c3c1e-0000-4000-8000-000000000003":50},"fijos":"PROPORCIONAL","remanente":"PROPORCIONAL"}'::jsonb)
+) as r(cuenta_id, regla) on r.cuenta_id = c.id
+where not exists (select 1 from public.sp_reglas x where x.cuenta_id = c.id);

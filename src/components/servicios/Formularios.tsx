@@ -66,7 +66,7 @@ export function FormFactura({
   });
   const [foto, setFoto] = useState<FotoLista | null>(null);
   const [motivo, setMotivo] = useState('');
-  const [mas, setMas] = useState(!!(corrige && (corrige.valor_unitario || corrige.cargos_fijos || corrige.aseo)) || cuenta.servicio === 'AGUA');
+  const [mas, setMas] = useState(!!(corrige && (corrige.valor_unitario || corrige.cargos_fijos || corrige.aseo)) || cuenta.servicio === 'ENERGIA');
   const [enviando, setEnviando] = useState(false);
   const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
@@ -117,6 +117,9 @@ export function FormFactura({
       <Campo label={`Consumo total (${cuenta.unidad})`} ayuda="El consumo del mes que dice la factura.">
         <input className="input text-lg" inputMode="decimal" value={f.consumo_total} onChange={set('consumo_total')} required />
       </Campo>
+      <Campo label={`Precio por ${cuenta.unidad} que dice la factura ($)`} ayuda="Con este precio se cobra el consumo. Si la factura no lo trae, déjalo vacío y se calcula: total ÷ consumo.">
+        <input className="input text-lg" inputMode="decimal" value={f.valor_unitario} onChange={set('valor_unitario')} placeholder="Ej: 1016,52" />
+      </Campo>
       <div className="grid grid-cols-2 gap-3">
         <Campo label="Periodo desde">
           <input className="input" type="date" value={f.periodo_desde} onChange={set('periodo_desde')} />
@@ -130,17 +133,14 @@ export function FormFactura({
       </Campo>
 
       <button type="button" className="text-left text-sm text-ambar" onClick={() => setMas(!mas)}>
-        {mas ? '− Ocultar detalles' : '+ Más detalles (precio por unidad, cargo fijo, aseo)'}
+        {mas ? '− Ocultar detalles' : '+ Más detalles (aseo, cargos fijos)'}
       </button>
       {mas && (
         <div className="flex flex-col gap-4 rounded-2xl border border-white/10 p-4">
-          <Campo label={`Precio por ${cuenta.unidad} ($)`} ayuda="Solo si la factura lo trae impreso. Si no, se calcula: total ÷ consumo.">
-            <input className="input" inputMode="decimal" value={f.valor_unitario} onChange={set('valor_unitario')} />
-          </Campo>
           <Campo label="Cargos fijos ($)" ayuda="Cargo fijo, alumbrado u otros cobros que no dependen del consumo.">
             <input className="input" inputMode="decimal" value={f.cargos_fijos} onChange={set('cargos_fijos')} />
           </Campo>
-          <Campo label="Aseo ($)" ayuda="Solo si la factura cobra aseo (normalmente la del Acueducto). Se divide 50/50.">
+          <Campo label="Aseo ($)" ayuda="El aseo que viene en el recibo (en el Local 3 llega en el de la luz). Se divide 50/50.">
             <input className="input" inputMode="decimal" value={f.aseo} onChange={set('aseo')} />
           </Campo>
         </div>
@@ -240,10 +240,13 @@ export function FormLectura({
           {previa?.origen === 'HISTORIAL'
             ? `De ${nombreMes(previa.periodo!)}. La pone el sistema.`
             : previa?.origen === 'INICIAL'
-              ? 'Lectura inicial registrada por el administrador.'
+              ? `Lectura inicial${sub.lectura_inicial_fecha ? ` del ${sub.lectura_inicial_fecha}` : ''}, registrada por el administrador.`
               : 'No hay lectura anterior: es la primera vez. Escríbela abajo.'}
         </p>
       </div>
+      {sub.instrucciones && (
+        <p className="rounded-xl border border-ambar/40 bg-ambar/10 p-3 text-sm text-ambar-claro">{sub.instrucciones}</p>
+      )}
       <FotoInput
         etiqueta={`${sub.nombre} · ${NOMBRE_SERVICIO[cuenta.servicio]} ${cuenta.numero_cuenta} · ${nombreMes(periodo)}`}
         texto="Foto del submedidor"

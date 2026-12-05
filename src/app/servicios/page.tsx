@@ -133,7 +133,7 @@ export default function CapturaServicios() {
   if (pantalla.tipo === 'inicio') {
     return contenedor(
       <>
-        <Encabezado titulo={`Hola${nombre ? `, ${nombre.split(' ')[0]}` : ''}`} />
+        <Encabezado titulo="Servicios · Local 3" />
         <div className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-5">
           <div className="glass flex items-center justify-between p-2">
             <button className="flex h-12 w-12 items-center justify-center rounded-xl active:bg-white/10" onClick={() => setPeriodo(moverPeriodo(periodo, -1))} aria-label="Mes anterior">
@@ -173,7 +173,7 @@ export default function CapturaServicios() {
                   <span className="block text-xs text-gris">Cuenta {c.numero_cuenta}</span>
                   <span className="mt-1 flex gap-3 text-xs">
                     <Estado ok={!!f} texto="Factura" />
-                    <Estado ok={hechas === subs.length} texto={`Lecturas ${hechas}/${subs.length}`} />
+                    {subs.length > 0 && <Estado ok={hechas === subs.length} texto={`Lecturas ${hechas}/${subs.length}`} />}
                   </span>
                 </span>
                 <ChevronRight className="text-gris" />
@@ -277,6 +277,7 @@ export default function CapturaServicios() {
 
         <section className="flex flex-col gap-3">
           <h2 className="text-xs uppercase tracking-[0.18em] text-gris">2. Submedidores</h2>
+          {subsDe(cuenta).length === 0 && <p className="text-sm text-gris">Esta cuenta no tiene submedidor: solo la factura.</p>}
           {subsDe(cuenta).map((s) => {
             const l = lecturaVigente(datos, s.id, periodo);
             const linea = calc.lineas.find((x) => x.submedidor.id === s.id);

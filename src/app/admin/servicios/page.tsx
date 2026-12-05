@@ -378,14 +378,15 @@ function TarjetaCuenta({
                 <td className="text-gris">Precio por {u} ({c.precioOrigen === 'FACTURA' ? 'de la factura' : `${fmtCOP(c.base)} ÷ ${fmtN(factura.consumo_total)} ${u}`})</td>
                 <td>{fmtCOP(c.precioUnitario)} <span className="text-xs text-gris">({fmtN(c.precioUnitario, 2)})</span></td>
               </tr>
-              <tr><td className="text-gris">Consumo submedidores / remanente</td><td>{fmtN(c.consumoSubmedidores)} / {fmtN(c.consumoRemanente)} {u}</td></tr>
+              <tr><td className="text-gris">Submedidores / sin submedidor (factura − submedidores)</td><td>{fmtN(c.consumoSubmedidores)} / {fmtN(c.consumoRemanente)} {u}</td></tr>
+              {Math.round(c.valorRemanente) !== 0 && <tr><td className="text-gris">Diferencia (total − consumo × precio)</td><td>{fmtCOP(c.valorRemanente)}</td></tr>}
               {Object.entries(c.partes).map(([id, p]) => (
                 <tr key={id} className="border-t border-white/10">
                   <td>
                     <b>{nombres[id]}</b>
                     <span className="block text-xs text-gris">
                       {fmtN(p.consumo)} {u} × {fmtN(c.precioUnitario!, 2)} = {fmtCOP(p.valorConsumo)}
-                      {p.remanente ? ` · remanente ${fmtCOP(p.remanente)}` : ''}
+                      {Math.round(p.remanente) ? ` · diferencia ${fmtCOP(p.remanente)}` : ''}
                       {p.fijos ? ` · fijos ${fmtCOP(p.fijos)}` : ''}
                       {p.aseo ? ` · aseo ${fmtCOP(p.aseo)}` : ''}
                     </span>
@@ -398,7 +399,7 @@ function TarjetaCuenta({
           </table>
           {c.regla && (
             <p className="mt-2 text-xs text-gris">
-              Regla: remanente {describirReparto(c.regla.remanente, nombres)}; cargos fijos {describirReparto(c.regla.fijos, nombres)}; aseo{' '}
+              Regla: consumo sin submedidor {c.regla.resto === 'PROPIETARIO' ? 'del propietario' : `de ${nombres[c.regla.resto] ?? '?'}`}; diferencia {describirReparto(c.regla.remanente, nombres)}; cargos fijos {describirReparto(c.regla.fijos, nombres)}; aseo{' '}
               {describirReparto(c.regla.aseo as Reparto, nombres)}.
             </p>
           )}
@@ -704,9 +705,9 @@ function RepartoInput({ valor, onChange, arrendatarios }: { valor: Reparto; onCh
 function ConfigCuenta({ cuenta, datos, pin, onCambio }: { cuenta: Cuenta; datos: Datos; pin: string; onCambio: () => void }) {
   const actual = reglaVigente(datos, cuenta.id, '9999-12-01');
   const subs = datos.submedidores.filter((s) => s.cuenta_id === cuenta.id);
-  const arrs = datos.arrendatarios.filter((a) => subs.some((s) => s.arrendatario_id === a.id));
+  const arrs = datos.arrendatarios;
   const nombres = Object.fromEntries(datos.arrendatarios.map((a) => [a.id, a.nombre]));
-  const [regla, setRegla] = useState(actual?.regla ?? { aseo: {}, fijos: 'PROPIETARIO' as Reparto, remanente: 'PROPIETARIO' as Reparto });
+  const [regla, setRegla] = useState(actual?.regla ?? { resto: 'PROPIETARIO', aseo: {}, fijos: 'PROPIETARIO' as Reparto, remanente: 'PROPIETARIO' as Reparto });
   const [desde, setDesde] = useState(periodoDe(new Date()).slice(0, 7));
   const [nota, setNota] = useState('');
   const [sub, setSub] = useState({ nombre: '', arrendatario_id: '', serial: '', lectura_inicial: '' });
@@ -729,7 +730,8 @@ function ConfigCuenta({ cuenta, datos, pin, onCambio }: { cuenta: Cuenta; datos:
       </h2>
       {actual && (
         <p className="text-sm text-gris">
-          Regla actual (desde {nombreMes(actual.vigente_desde)}): remanente {describirReparto(actual.regla.remanente, nombres)}; fijos{' '}
+          Regla actual (desde {nombreMes(actual.vigente_desde)}): consumo sin submedidor{' '}
+          {actual.regla.resto === 'PROPIETARIO' ? 'del propietario' : `de ${nombres[actual.regla.resto] ?? '?'}`}; diferencia {describirReparto(actual.regla.remanente, nombres)}; fijos{' '}
           {describirReparto(actual.regla.fijos, nombres)}; aseo {describirReparto(actual.regla.aseo as Reparto, nombres)}.
         </p>
       )}
@@ -737,7 +739,13 @@ function ConfigCuenta({ cuenta, datos, pin, onCambio }: { cuenta: Cuenta; datos:
         <summary className="cursor-pointer text-sm text-ambar">Cambiar regla de reparto</summary>
         <div className="mt-3 flex flex-col gap-3">
           <Campo label="Rige desde el mes"><input className="input" type="month" value={desde} onChange={(e) => setDesde(e.target.value)} /></Campo>
-          <Campo label="Remanente (áreas comunes y diferencia de precio)"><RepartoInput valor={regla.remanente} onChange={(r) => setRegla({ ...regla, remanente: r })} arrendatarios={arrs} /></Campo>
+          <Campo label="Consumo que no mide ningún submedidor (factura − submedidores)" ayuda="Luz: el submedidor mide a la arrendataria y el resto es del propietario. Agua: el submedidor mide al propietario y el resto es de la arrendataria.">
+            <select className="input" value={regla.resto} onChange={(e) => setRegla({ ...regla, resto: e.target.value })}>
+              <option value="PROPIETARIO">Del propietario (áreas comunes)</option>
+              {arrs.map((a) => <option key={a.id} value={a.id}>De {a.nombre}</option>)}
+            </select>
+          </Campo>
+          <Campo label="Diferencia de dinero (total − consumo × precio: contribuciones, ajustes)"><RepartoInput valor={regla.remanente} onChange={(r) => setRegla({ ...regla, remanente: r })} arrendatarios={arrs} /></Campo>
           <Campo label="Cargos fijos"><RepartoInput valor={regla.fijos} onChange={(r) => setRegla({ ...regla, fijos: r })} arrendatarios={arrs} /></Campo>
           <Campo label="Aseo (% de cada arrendatario)">
             <div className="flex flex-col gap-2">
