@@ -83,3 +83,55 @@ body {
     scrollbar-width: none;
   }
 }
+
+/* Arriendos: llamado a la acción en neón que titila (WhatsApp) y botón de llamar. */
+.neon-wa {
+  background: #39ff88;
+  box-shadow: 0 0 0 2px #b8ffd6 inset, 0 0 12px #39ff88, 0 0 32px rgba(57, 255, 136, 0.75), 0 0 72px rgba(57, 255, 136, 0.45);
+  animation: neon-titila 1.6s ease-in-out infinite;
+  transition: transform 0.15s;
+}
+.neon-wa:hover {
+  transform: scale(1.02);
+}
+.neon-wa:active {
+  transform: scale(0.98);
+}
+@keyframes neon-titila {
+  0%, 100% {
+    filter: brightness(1);
+    box-shadow: 0 0 0 2px #b8ffd6 inset, 0 0 12px #39ff88, 0 0 32px rgba(57, 255, 136, 0.75), 0 0 72px rgba(57, 255, 136, 0.45);
+  }
+  45% {
+    filter: brightness(1.15);
+    box-shadow: 0 0 0 2px #e9fff2 inset, 0 0 18px #39ff88, 0 0 48px rgba(57, 255, 136, 0.95), 0 0 110px rgba(57, 255, 136, 0.6);
+  }
+  55% {
+    filter: brightness(0.7);
+    box-shadow: 0 0 0 2px #b8ffd6 inset, 0 0 4px #39ff88, 0 0 10px rgba(57, 255, 136, 0.4), 0 0 20px rgba(57, 255, 136, 0.2);
+  }
+  62% {
+    filter: brightness(1.1);
+  }
+}
+.neon-tel {
+  border-color: #f2a541;
+  color: #ffd9a0;
+  box-shadow: 0 0 10px rgba(242, 165, 65, 0.45), 0 0 10px rgba(242, 165, 65, 0.3) inset;
+  text-shadow: 0 0 8px rgba(242, 165, 65, 0.7);
+}
+.neon-tel:hover {
+  background: rgba(242, 165, 65, 0.12);
+}
+.neon-flecha {
+  color: #39ff88;
+  text-shadow: 0 0 10px #39ff88, 0 0 24px rgba(57, 255, 136, 0.7);
+  animation: neon-flecha 1s ease-in-out infinite;
+}
+@keyframes neon-flecha {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(6px); opacity: 0.55; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .neon-wa, .neon-flecha { animation: none; }
+}

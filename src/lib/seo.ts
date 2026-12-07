@@ -20,7 +20,7 @@ import type { Metadata } from 'next';
  */
 
 /** Rutas del equipo: fuera del sitemap y sin exigir SEO. */
-export const RUTAS_PRIVADAS = ['/admin', '/api', '/limpieza', '/metrics', '/servicios', '/og'];
+export const RUTAS_PRIVADAS = ['/admin', '/api', '/limpieza', '/metrics', '/servicios', '/og', '/arriendos/pliego'];
 
 export type SeoInput = {
   /** Título para Google. Se le agrega « | Cielocanto». */
