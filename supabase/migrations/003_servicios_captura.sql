@@ -220,16 +220,18 @@ insert into public.sp_cuentas (id, servicio, proveedor, numero_cuenta, unidad, m
   ('5c000000-0000-4000-8000-000000000003', 'GAS', 'Vanti', '64211690', 'm³', '010620200003686311', 'Edificio Elisa, Cra 15 #76-18 (LOC 01)', 3)
 on conflict (id) do nothing;
 
--- Submedidores internos (cláusula novena del contrato N.75):
+-- Submedidores internos (cláusula novena del contrato N.75).
+-- Punto de partida: lecturas de JD (agua 141,307 m³ el 6-dic-2026; luz 17.515,20 kWh el 7-dic-2026).
+-- Las de instalación (luz 6.992,16 el 26-abr-2025; agua 6,934 el 10-mar-2025) quedan como referencia.
 --   luz: el submedidor 23016595 mide el consumo del Local 3; el resto son áreas comunes.
 --   agua: el submedidor AWA mide el consumo del PROPIETARIO; el resto es del Local 3.
 --   gas: sin submedidor; la cuenta es del local.
 insert into public.sp_submedidores (id, cuenta_id, nombre, arrendatario_id, serial, lectura_inicial, lectura_inicial_fecha, instrucciones, orden) values
   ('5d000000-0000-4000-8000-000000000001', '5c000000-0000-4000-8000-000000000001', 'Submedidor Local 3 (luz)',
-   '3d0c3c1e-0000-4000-8000-000000000003', '23016595', 6992.16, '2025-04-26',
+   '3d0c3c1e-0000-4000-8000-000000000003', '23016595', 17515.20, '2026-12-07',
    'Trifásico Xtreme DTS5558. La pantalla va rotando: espera a que salga el total en kWh y toma la foto en ese momento.', 1),
   ('5d000000-0000-4000-8000-000000000002', '5c000000-0000-4000-8000-000000000002', 'Submedidor propietario (agua, AWA)',
-   null, null, 6.934, '2025-03-10',
+   null, null, 141.307, '2026-12-06',
    'Mide lo del propietario. Los dígitos negros son m³ y los rojos son litros: si ves 6 en negro y 934 en rojo, escribe 6,934.', 1)
 on conflict (id) do nothing;
 
