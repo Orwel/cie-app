@@ -30,6 +30,8 @@ export async function GET(request: Request) {
           servicio: cuenta?.servicio ?? null,
           unidad: cuenta?.unidad ?? '',
           instrucciones: m.instrucciones,
+          // Cuándo tomar la foto: el día en que la empresa lee su medidor.
+          cuando: cuenta?.servicio === 'AGUA' ? 'Cada dos meses, hacia el día 10 (lectura del Acueducto).' : 'Cada mes, hacia el día 17 (lectura de Enel).',
           quien: m.arrendatario_id ? datos.arrendatarios.find((a) => a.id === m.arrendatario_id)?.local ?? 'Local' : 'Propietario',
           ultima: ultima ?? (m.lectura_inicial !== null && m.lectura_inicial_fecha ? { fecha: m.lectura_inicial_fecha, valor: m.lectura_inicial } : null),
         };

@@ -40,6 +40,7 @@ admin    /admin/servicios muestra el mes calculado; /admin/servicios/cobro arma 
   valor del periodo, total a pagar, saldo anterior, acueducto, alcantarillado, intereses de mora y
   financiación. Probado con los PDF reales de 2026. En Enel el valor del mes es
   total a pagar − saldo anterior (así cuadran los meses con saldo a favor o reliquidación).
+- **Entrada de facturas, pieza aparte**: `lector-factura.ts` (texto → datos) e `ingesta.ts` (PDF → factura registrada) no dependen de cómo llega el PDF. Hoy: subir el PDF a mano. El correo queda listo pero apagado mientras no exista `SERVICIOS_CLAVE_CORREO` (responde 401). Otra fuente (portal, correo) solo tiene que llamar a `ingerirPdf`.
 - **Correo** (`/api/servicios/correo`): acepta el JSON de Postmark Inbound (adjuntos PDF o ZIP de
   factura electrónica) o un enlace directo al PDF en un dominio de la empresa. Nunca entra con
   usuario y contraseña a los portales. Cada correo queda en la auditoría (acción RECIBIR).
@@ -48,7 +49,7 @@ admin    /admin/servicios muestra el mes calculado; /admin/servicios/cobro arma 
 - **Subir PDF** (`/admin/servicios`, botón «Subir PDF de factura»): el mismo lector, por si un correo no llega.
 - **Lecturas con fecha**: cada lectura guarda el día de la foto. Si la factura trae periodo, el consumo
   del submedidor es la lectura al cierre del periodo menos la del día anterior a su inicio,
-  interpolando por días entre fotos separadas máximo 40 días. Si no hay fotos cerca, el mes queda
+  interpolando por días entre fotos separadas máximo 40 días (luz, foto mensual hacia el 17) o 70 días (agua, foto bimestral hacia el 10). Si no hay fotos cerca, el mes queda
   pendiente en vez de cobrar un número estimado.
 - **Reglas** (cláusula novena, migración 004): luz → el local paga su submedidor al precio
   factura ÷ kWh, aseo 50/50; agua → el propietario paga sus m³ (AWA), el local el resto, acueducto por

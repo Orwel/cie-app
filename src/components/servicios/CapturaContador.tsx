@@ -11,6 +11,7 @@ interface Contador {
   servicio: 'ENERGIA' | 'AGUA' | 'GAS' | null;
   unidad: string;
   instrucciones: string | null;
+  cuando: string;
   quien: string;
   ultima: { fecha: string; valor: number } | null;
 }
@@ -100,6 +101,7 @@ export default function CapturaContador({ onEntrarConPin }: { onEntrarConPin: ()
                 Última lectura: <b className="text-crema tabular-nums">{fmt(elegido.ultima.valor)} {elegido.unidad}</b> el {elegido.ultima.fecha}
               </p>
             )}
+            <p className="text-sm text-gris">{elegido.cuando}</p>
             {elegido.instrucciones && <p className="rounded-xl border border-ambar/40 bg-ambar/10 p-3 text-sm text-ambar-claro">{elegido.instrucciones}</p>}
             <FotoInput etiqueta={`${elegido.nombre}${elegido.serial ? ` ${elegido.serial}` : ''}`} texto="Foto del contador" valor={foto} onChange={setFoto} />
             <label className="flex flex-col gap-1.5">
@@ -123,7 +125,7 @@ export default function CapturaContador({ onEntrarConPin }: { onEntrarConPin: ()
             <div>
               <h1 className="font-display text-3xl font-semibold">Lectura de contadores</h1>
               <p className="mt-1 text-sm text-gris">
-                Cada mes, hacia el día 17 (cuando Enel lee su medidor), toma la foto del contador y escribe el número.
+                Toma la foto del contador el día en que la empresa lee su medidor y escribe el número: así el consumo cuadra con la factura.
               </p>
             </div>
             {listo && (
@@ -148,6 +150,7 @@ export default function CapturaContador({ onEntrarConPin }: { onEntrarConPin: ()
                       {c.serial ? ` · serie ${c.serial}` : ''}
                       {c.ultima ? ` · última: ${c.ultima.fecha}` : ''}
                     </span>
+                    <span className="block text-xs text-ambar-claro">{c.cuando}</span>
                   </span>
                 </button>
               ))}

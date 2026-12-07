@@ -146,6 +146,9 @@ export interface LecturaEnFecha {
  * y el resultado no sería confiable: el mes queda pendiente de lectura.
  */
 export const MAX_DIAS_INTERPOLAR = 40;
+/** El agua se lee cada dos meses (hacia el 10): entre fotos bimestrales sí se interpola. */
+export const MAX_DIAS_INTERPOLAR_AGUA = 70;
+const maxDias = (c: Cuenta) => (c.servicio === 'AGUA' ? MAX_DIAS_INTERPOLAR_AGUA : MAX_DIAS_INTERPOLAR);
 
 /** Lectura del contador al final del día `fecha`; interpola entre las dos fotos más cercanas. */
 export function lecturaEnFecha(puntos: PuntoLectura[], fecha: string, maxDias = MAX_DIAS_INTERPOLAR): LecturaEnFecha | null {
@@ -294,11 +297,11 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
       const inicio = diaAntes(factura!.periodo_desde!);
       const fin = factura!.periodo_hasta!;
       const pts = puntosSubmedidor(datos, s);
-      const a = lecturaEnFecha(pts, inicio);
-      const b = lecturaEnFecha(pts, fin);
+      const a = lecturaEnFecha(pts, inicio, maxDias(cuenta));
+      const b = lecturaEnFecha(pts, fin, maxDias(cuenta));
       if (!a || !b) {
         const dia = b ? inicio : fin;
-        faltan.push(`Foto de ${s.nombre} del ${dia} (o una antes y otra después, a menos de ${MAX_DIAS_INTERPOLAR} días)`);
+        faltan.push(`Foto de ${s.nombre} del ${dia} (o una antes y otra después, a menos de ${maxDias(cuenta)} días)`);
         return vacia;
       }
       const consumo = redondear(b.valor - a.valor, 3);
