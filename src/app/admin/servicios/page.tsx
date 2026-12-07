@@ -2,7 +2,7 @@
 
 import { Check, ChevronLeft, ChevronRight, Droplets, Flame, LogOut, Printer, Zap } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, useSesion, type Respuesta } from '@/components/servicios/cliente';
 import Evidencia, { fmtFechaHora } from '@/components/servicios/Evidencia';
 import FotoInput, { type FotoLista } from '@/components/servicios/FotoInput';
@@ -128,7 +128,7 @@ export default function AdminServicios() {
 
       <div className="mx-auto max-w-5xl px-4 py-5">
         {pestana === 'mes' && (
-          <VistaMes res={res} periodo={periodo} setPeriodo={setPeriodo} onEditar={setEdicion} />
+          <VistaMes res={res} pin={pin} periodo={periodo} setPeriodo={setPeriodo} onEditar={setEdicion} onCambio={recargar} />
         )}
         {pestana === 'saldo' && <VistaSaldo res={res} pin={pin} onCambio={recargar} />}
         {pestana === 'historial' && <VistaHistorial res={res} irAMes={(p) => { setPeriodo(p); setPestana('mes'); }} />}
@@ -208,16 +208,74 @@ function Versiones<T extends { id: string; reemplaza_id: string | null; motivo_c
 }
 
 // ===========================================================================
+const NOMBRE_COMPONENTE: Record<string, string> = {
+  acueducto: 'Acueducto',
+  alcantarillado: 'Alcantarillado',
+  intereses: 'Intereses de mora',
+  financiacion: 'Financiación',
+  ajustes: 'Ajustes y redondeos',
+};
+const nombreComp = (k: string) => NOMBRE_COMPONENTE[k] ?? k;
+const ORIGEN: Record<string, string> = { MANUAL: 'digitada', PDF: 'leída del PDF', CORREO: 'llegó por correo' };
+
+/** Sube uno o varios PDF (o ZIP) de facturas: la app los lee y los registra en su mes. */
+function SubirFacturas({ pin, onCambio }: { pin: string; onCambio: () => void }) {
+  const [enviando, setEnviando] = useState(false);
+  const [resultados, setResultados] = useState<{ archivo: string; estado: string; mensaje: string }[]>([]);
+  const [err, setErr] = useState('');
+  const subir = async (archivos: FileList | null) => {
+    if (!archivos?.length) return;
+    setEnviando(true);
+    setErr('');
+    try {
+      const fd = new FormData();
+      Array.from(archivos).forEach((a) => fd.append('archivos', a));
+      const r = await api<{ resultados: typeof resultados }>(pin, '', '/api/servicios/factura-pdf', { method: 'POST', body: fd });
+      setResultados(r.resultados);
+      onCambio();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Error');
+    } finally {
+      setEnviando(false);
+    }
+  };
+  return (
+    <section className="glass flex flex-col gap-2 p-4">
+      <p className="text-sm">
+        <b>Facturas en PDF.</b> <span className="text-gris">Las que llegan por correo se registran solas. Si alguna falta, súbela aquí: la app lee kWh, m³, periodo y valores.</span>
+      </p>
+      <label className="btn-glass min-h-[44px] cursor-pointer self-start text-sm">
+        {enviando ? 'Leyendo…' : 'Subir PDF de factura'}
+        <input type="file" accept="application/pdf,application/zip,.pdf,.zip" multiple className="hidden" disabled={enviando} onChange={(e) => { subir(e.target.files); e.target.value = ''; }} />
+      </label>
+      {err && <p className="text-sm text-red-300" role="alert">{err}</p>}
+      {resultados.length > 0 && (
+        <ul className="flex flex-col gap-1 text-xs">
+          {resultados.map((r, i) => (
+            <li key={i} className={r.estado === 'registrada' || r.estado === 'corregida' ? 'text-[#7fd1ae]' : r.estado === 'duplicada' ? 'text-gris' : 'text-ambar-claro'}>
+              {r.estado === 'registrada' || r.estado === 'corregida' ? '✓' : r.estado === 'duplicada' ? '=' : '⚠'} {r.archivo}: {r.mensaje}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function VistaMes({
   res,
+  pin,
   periodo,
   setPeriodo,
   onEditar,
+  onCambio,
 }: {
   res: Respuesta;
+  pin: string;
   periodo: string;
   setPeriodo: (p: string) => void;
   onEditar: (e: Edicion) => void;
+  onCambio: () => void;
 }) {
   const { datos, fotos } = res;
   const calculos = useMemo(() => calcularMes(datos, periodo), [datos, periodo]);
@@ -227,7 +285,7 @@ function VistaMes({
   for (const c of calculos)
     for (const [id, p] of Object.entries(c.partes)) {
       totales[id] ??= { total: 0, completo: true };
-      totales[id].total += p.total;
+      if (c.completo) totales[id].total += p.total;
       totales[id].completo &&= c.completo;
     }
 
@@ -248,6 +306,8 @@ function VistaMes({
           </div>
         ))}
       </section>
+
+      <SubirFacturas pin={pin} onCambio={onCambio} />
 
       {calculos.map((c) => (
         <TarjetaCuenta key={c.cuenta.id} c={c} datos={datos} fotos={fotos} nombres={nombres} onEditar={onEditar} />
@@ -293,8 +353,15 @@ function TarjetaCuenta({
                 detalle={[`Tomada: ${fmtFechaHora(factura.foto_tomada_en)}`, `Registrada: ${fmtFechaHora(factura.registrado_en)} · ${factura.registrado_por}`, `SHA-256: ${factura.foto_sha256 ?? '—'}`]}
               />
               <dl className="grid flex-1 grid-cols-2 gap-x-3 gap-y-1 text-sm">
-                <dt className="text-gris">Total</dt>
+                {factura.numero_factura && (<><dt className="text-gris">N.º</dt><dd>{factura.numero_factura}</dd></>)}
+                <dt className="text-gris">Valor del periodo</dt>
                 <dd className="tabular-nums">{fmtCOP(factura.valor_total)}</dd>
+                {factura.total_a_pagar !== null && factura.total_a_pagar !== undefined && Math.abs(factura.total_a_pagar - factura.valor_total) >= 1 && (
+                  <><dt className="text-gris">Total a pagar impreso</dt><dd className="tabular-nums">{fmtCOP(factura.total_a_pagar)} <span className="text-xs text-gris">(saldo anterior {fmtCOP(factura.saldo_anterior ?? 0)})</span></dd></>
+                )}
+                {Object.entries(factura.componentes ?? {}).map(([k, v]) => (
+                  <Fragment key={k}><dt className="text-gris">{nombreComp(k)}</dt><dd className="tabular-nums">{fmtCOP(v)}</dd></Fragment>
+                ))}
                 <dt className="text-gris">Consumo</dt>
                 <dd className="tabular-nums">{fmtN(factura.consumo_total)} {u}</dd>
                 <dt className="text-gris">Periodo</dt>
@@ -306,7 +373,9 @@ function TarjetaCuenta({
               </dl>
             </div>
             {factura.notas && <p className="text-xs text-gris">Nota: {factura.notas}</p>}
-            <p className="text-xs text-gris">Registrada por {factura.registrado_por} · {fmtFechaHora(factura.registrado_en)}</p>
+            <p className="text-xs text-gris">
+              {factura.origen ? `${ORIGEN[factura.origen] ?? factura.origen} · ` : ''}Registrada por {factura.registrado_por} · {fmtFechaHora(factura.registrado_en)}
+            </p>
             <Versiones filas={datos.facturas} id={factura.id} resumen={(f) => `${fmtCOP(f.valor_total)} · ${fmtN(f.consumo_total)} ${u}${f.aseo ? ` · aseo ${fmtCOP(f.aseo)}` : ''}`} />
             <button className="self-start text-sm text-ambar" onClick={() => onEditar({ tipo: 'factura', cuenta, corrige: factura })}>
               Corregir factura
@@ -344,7 +413,7 @@ function TarjetaCuenta({
                       {fmtN(l.anterior!)} → {fmtN(l.actual!)} = <b>{fmtN(l.consumo!)} {u}</b>
                     </p>
                     <p className="text-xs text-gris">
-                      Anterior: {l.anteriorOrigen === 'HISTORIAL' ? 'del mes anterior' : l.anteriorOrigen === 'INICIAL' ? 'lectura inicial' : 'escrita a mano (primera lectura)'}
+                      {l.detalle ?? `Anterior: ${l.anteriorOrigen === 'HISTORIAL' ? 'del mes anterior' : l.anteriorOrigen === 'INICIAL' ? 'lectura inicial' : 'escrita a mano (primera lectura)'}`}
                     </p>
                   </>
                 ) : (
@@ -374,6 +443,12 @@ function TarjetaCuenta({
               <tr><td className="text-gris">Total factura</td><td>{fmtCOP(factura.valor_total)}</td></tr>
               {!!factura.aseo && <tr><td className="text-gris">− Aseo</td><td>{fmtCOP(factura.aseo)}</td></tr>}
               {!!factura.cargos_fijos && <tr><td className="text-gris">− Cargos fijos</td><td>{fmtCOP(factura.cargos_fijos)}</td></tr>}
+              {Object.entries(c.separados).map(([k, v]) => (
+                <tr key={k}><td className="text-gris">− {nombreComp(k)} ({c.regla?.componentes?.[k] ? describirReparto(c.regla.componentes[k], nombres) : ''})</td><td>{fmtCOP(v)}</td></tr>
+              ))}
+              {c.intereses && (
+                <tr><td className="text-gris">− Intereses de mora (a cargo {c.intereses.quien === 'PROPIETARIO' ? 'del propietario' : `de ${nombres[c.intereses.quien] ?? '?'}`}: {c.intereses.motivo})</td><td>{fmtCOP(c.intereses.valor)}</td></tr>
+              )}
               <tr><td className="text-gris">= Valor del consumo</td><td>{fmtCOP(c.base)}</td></tr>
               <tr>
                 <td className="text-gris">Precio por {u} ({c.precioOrigen === 'FACTURA' ? 'de la factura' : `${fmtCOP(c.base)} ÷ ${fmtN(factura.consumo_total)} ${u}`})</td>
@@ -390,6 +465,8 @@ function TarjetaCuenta({
                       {Math.round(p.remanente) ? ` · diferencia ${fmtCOP(p.remanente)}` : ''}
                       {p.fijos ? ` · fijos ${fmtCOP(p.fijos)}` : ''}
                       {p.aseo ? ` · aseo ${fmtCOP(p.aseo)}` : ''}
+                      {Object.entries(p.componentes).map(([k, v]) => (v ? ` · ${nombreComp(k).toLowerCase()} ${fmtCOP(v)}` : '')).join('')}
+                      {p.intereses ? ` · intereses ${fmtCOP(p.intereses)}` : ''}
                     </span>
                   </td>
                   <td className="font-semibold">{fmtCOP(p.total)}</td>
@@ -401,7 +478,8 @@ function TarjetaCuenta({
           {c.regla && (
             <p className="mt-2 text-xs text-gris">
               Regla: consumo sin submedidor {c.regla.resto === 'PROPIETARIO' ? 'del propietario' : `de ${nombres[c.regla.resto] ?? '?'}`}; diferencia {describirReparto(c.regla.remanente, nombres)}; cargos fijos {describirReparto(c.regla.fijos, nombres)}; aseo{' '}
-              {describirReparto(c.regla.aseo as Reparto, nombres)}.
+              {describirReparto(c.regla.aseo as Reparto, nombres)}
+              {Object.entries(c.regla.componentes ?? {}).map(([k, r]) => `; ${nombreComp(k).toLowerCase()} ${describirReparto(r, nombres)}`).join('')}.
             </p>
           )}
         </div>

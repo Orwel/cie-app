@@ -6,6 +6,7 @@ import { api, useSesion, type Respuesta } from '@/components/servicios/cliente';
 import Evidencia from '@/components/servicios/Evidencia';
 import { FormFactura, FormLectura } from '@/components/servicios/Formularios';
 import PinGate from '@/components/servicios/PinGate';
+import CapturaContador from '@/components/servicios/CapturaContador';
 import {
   calcularMes,
   facturaVigente,
@@ -57,6 +58,7 @@ export default function CapturaServicios() {
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
   const [aviso, setAviso] = useState('');
+  const [conPin, setConPin] = useState(false);
 
   const cargar = useCallback(
     async (p = pin, n = nombre): Promise<Respuesta | null> => {
@@ -88,6 +90,9 @@ export default function CapturaServicios() {
   }, [pantalla]);
 
   if (!listo) return <div className="min-h-[100dvh] bg-noche" />;
+
+  // Sin PIN: cualquiera sube la foto de un contador (arrendataria, propietario).
+  if (!pin && !conPin) return <CapturaContador onEntrarConPin={() => setConPin(true)} />;
 
   if (!pin || !res) {
     return (
@@ -247,7 +252,7 @@ export default function CapturaServicios() {
     <>
       <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-white/[0.06] bg-noche/90 px-4 py-3 backdrop-blur">
         <h1 className="flex-1 font-display text-lg font-semibold">Servicios · Local 3</h1>
-        <button className="flex h-11 items-center gap-1 rounded-xl px-3 text-xs text-gris" onClick={() => { setPin(null); setRes(null); }}>
+        <button className="flex h-11 items-center gap-1 rounded-xl px-3 text-xs text-gris" onClick={() => { setPin(null); setRes(null); setConPin(false); }}>
           <LogOut size={16} /> Salir
         </button>
       </header>

@@ -47,7 +47,7 @@ const TABLAS_DATOS: Record<keyof Datos, Tabla> = {
 // Postgres devuelve numeric como texto: se pasan a número para el cálculo.
 const NUMERICOS = new Set([
   'valor_total', 'consumo_total', 'valor_unitario', 'cargos_fijos', 'aseo',
-  'lectura_anterior', 'lectura_actual', 'lectura_inicial', 'valor',
+  'lectura_anterior', 'lectura_actual', 'lectura_inicial', 'valor', 'total_a_pagar', 'saldo_anterior',
 ]);
 function normalizar<T>(fila: Record<string, unknown>): T {
   const out: Record<string, unknown> = { ...fila };

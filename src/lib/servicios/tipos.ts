@@ -53,6 +53,12 @@ export interface ReglaReparto {
   aseo: Record<string, number>;
   fijos: Reparto;
   remanente: Reparto;
+  /**
+   * Partes de la factura que no se cobran por consumo (p. ej. agua:
+   * { alcantarillado: { <arrendatario>: 50 } }; gas: { financiacion: 'PROPIETARIO' }).
+   * Las que no aparecen aquí entran al precio por unidad.
+   */
+  componentes?: Record<string, Reparto>;
 }
 
 export interface Regla {
@@ -88,7 +94,20 @@ export interface Factura extends Corregible {
   foto_sha256: string | null;
   foto_tomada_en: string | null;
   notas: string | null;
+  /** Migración 004 (opcionales: las facturas viejas no los tienen). */
+  numero_factura?: string | null;
+  /** Valores separados de la factura: acueducto, alcantarillado, intereses, financiacion, ajustes… */
+  componentes?: Record<string, number> | null;
+  /** Quién asume los intereses de mora: id del arrendatario o 'PROPIETARIO'. null = automático. */
+  intereses_a_cargo?: string | null;
+  origen?: OrigenFactura | null;
+  total_a_pagar?: number | null;
+  saldo_anterior?: number | null;
+  avisos_lector?: string[] | null;
 }
+
+/** MANUAL: digitada; PDF: leída de un PDF subido; CORREO: llegó sola por correo. */
+export type OrigenFactura = 'MANUAL' | 'PDF' | 'CORREO';
 
 export type OrigenAnterior = 'HISTORIAL' | 'INICIAL' | 'MANUAL';
 
@@ -98,6 +117,8 @@ export interface Lectura extends Corregible {
   lectura_anterior: number;
   lectura_anterior_origen: OrigenAnterior;
   lectura_actual: number;
+  /** Día en que se tomó la lectura (migración 004). Si falta, la fecha de la foto o del registro. */
+  fecha_lectura?: string | null;
   foto_path: string;
   foto_sha256: string | null;
   foto_tomada_en: string | null;
@@ -122,7 +143,7 @@ export interface Auditoria {
   id: number;
   en: string;
   actor: string;
-  accion: 'CREAR' | 'CORREGIR' | 'CONFIGURAR';
+  accion: 'CREAR' | 'CORREGIR' | 'CONFIGURAR' | 'RECIBIR';
   tabla: string;
   registro_id: string | null;
   antes: unknown;

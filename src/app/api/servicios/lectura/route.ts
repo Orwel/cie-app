@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { archivo, autenticar, error, guardarFoto, numero, periodoValido, registrar, texto } from '@/lib/servicios/servidor';
-import { lecturaAnterior, lecturaVigente, vigentes } from '@/lib/servicios/calculo';
+import { archivo, autenticar, error, fechaValida, guardarFoto, numero, periodoValido, registrar, sesionPublica, texto } from '@/lib/servicios/servidor';
+import { fechaBogota, fechaDeLectura, lecturaAnterior, vigentes } from '@/lib/servicios/calculo';
 import type { Lectura, OrigenAnterior } from '@/lib/servicios/tipos';
 
 export const dynamic = 'force-dynamic';
@@ -9,9 +9,14 @@ export const dynamic = 'force-dynamic';
  * Registra la lectura de un submedidor para un mes (multipart).
  * La lectura anterior la pone el servidor (último mes registrado o lectura
  * inicial del submedidor). Solo si no hay ninguna se acepta la que se escriba.
+ *
+ * Sin PIN (cualquiera: la arrendataria con la luz, el propietario con el agua) se
+ * puede subir una lectura nueva con su foto; corregir exige PIN.
+ * `fecha_lectura` (AAAA-MM-DD): día de la foto; con ella el cálculo cuadra el
+ * consumo con el periodo de cada factura.
  */
 export async function POST(request: Request) {
-  const s = autenticar(request, 'captura');
+  const s = request.headers.get('x-pin') ? autenticar(request, 'captura') : sesionPublica(request);
   if (s instanceof NextResponse) return s;
 
   try {
@@ -21,6 +26,7 @@ export async function POST(request: Request) {
     const reemplazaId = texto(fd, 'reemplaza_id');
     const motivo = texto(fd, 'motivo_correccion');
     const vieja = reemplazaId ? datos.lecturas.find((l) => l.id === reemplazaId) : null;
+    if (reemplazaId && s.rol === 'publico') return error('Para corregir una lectura entra con PIN.', 403);
     if (reemplazaId) {
       if (!vieja) return error('La lectura a corregir no existe.');
       if (!vigentes(datos.lecturas).some((l) => l.id === reemplazaId)) return error('Esa lectura ya fue corregida: corrige la versión vigente.', 409);
@@ -28,11 +34,19 @@ export async function POST(request: Request) {
     }
 
     const sub = datos.submedidores.find((m) => m.id === (vieja?.submedidor_id ?? texto(fd, 'submedidor_id')));
-    const periodo = vieja?.periodo ?? texto(fd, 'periodo');
+    const hoy = fechaBogota(new Date().toISOString());
+    const tomada = texto(fd, 'foto_tomada_en');
+    const fechaLectura = texto(fd, 'fecha_lectura') ?? vieja?.fecha_lectura ?? (tomada && !Number.isNaN(Date.parse(tomada)) ? fechaBogota(tomada) : hoy);
+    if (!fechaValida(fechaLectura) || fechaLectura > hoy) return error('La fecha de la lectura no es válida.');
+    if (s.rol === 'publico' && fechaLectura < fechaBogota(new Date(Date.now() - 45 * 86_400_000).toISOString())) {
+      return error('La foto es de hace más de 45 días: toma una foto nueva del contador.');
+    }
+    const periodo = vieja?.periodo ?? texto(fd, 'periodo') ?? `${fechaLectura.slice(0, 7)}-01`;
     if (!sub) return error('Submedidor desconocido.');
     if (!periodoValido(periodo)) return error('Mes inválido.');
-    if (!vieja && lecturaVigente(datos, sub.id, periodo)) {
-      return error(`Ya hay una lectura de «${sub.nombre}» para este mes. Si algo quedó mal, usa «Corregir».`, 409);
+    // Varias lecturas en un mes están bien (cada una con su fecha); dos el mismo día, no.
+    if (!vieja && vigentes(datos.lecturas).some((l) => l.submedidor_id === sub.id && fechaDeLectura(l) === fechaLectura)) {
+      return error(`Ya hay una lectura de «${sub.nombre}» del ${fechaLectura}. Si algo quedó mal, usa «Corregir».`, 409);
     }
 
     const actual = numero(fd, 'lectura_actual');
@@ -70,6 +84,7 @@ export async function POST(request: Request) {
       lectura_anterior: anterior,
       lectura_anterior_origen: origen,
       lectura_actual: actual,
+      fecha_lectura: fechaLectura,
       foto_path: guardada?.ruta ?? vieja!.foto_path,
       foto_sha256: guardada?.sha ?? vieja!.foto_sha256,
       foto_tomada_en: guardada ? texto(fd, 'foto_tomada_en') : vieja!.foto_tomada_en,

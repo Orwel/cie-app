@@ -14,8 +14,10 @@ const C = (n: number) => `5c000000-0000-4000-8000-00000000000${n}`;
 // factura y el 50 % del aseo.
 const REGLAS: Record<number, ReglaReparto> = {
   1: { resto: 'PROPIETARIO', aseo: { [ARR]: 50 }, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO' }, // luz: submedidor = ella
-  2: { resto: ARR, aseo: { [ARR]: 50 }, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO' }, // agua: submedidor = propietario
-  3: { resto: ARR, aseo: { [ARR]: 50 }, fijos: 'PROPORCIONAL', remanente: 'PROPORCIONAL' }, // gas: todo del local
+  // agua: submedidor = propietario; acueducto por m³, alcantarillado 50/50 (migración 004)
+  2: { resto: ARR, aseo: { [ARR]: 50 }, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO', componentes: { alcantarillado: { [ARR]: 50 } } },
+  // gas: todo del local, menos la financiación de la instalación (migración 004)
+  3: { resto: ARR, aseo: { [ARR]: 50 }, fijos: 'PROPORCIONAL', remanente: 'PROPORCIONAL', componentes: { financiacion: 'PROPIETARIO' } },
 };
 
 export const SEMILLA: Datos = {

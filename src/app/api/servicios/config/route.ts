@@ -32,10 +32,14 @@ export async function POST(request: Request) {
       if (!repartoOk(r.fijos) || !repartoOk(r.remanente) || !repartoOk(r.aseo ?? {}) || typeof r.aseo !== 'object') {
         return error('Regla inválida: los porcentajes van de 0 a 100 y no pueden sumar más de 100.');
       }
+      const componentes = r.componentes ?? {};
+      if (typeof componentes !== 'object' || !Object.entries(componentes).every(([k, v]) => /^[a-z_]{1,30}$/.test(k) && repartoOk(v))) {
+        return error('Regla inválida en los componentes de la factura.');
+      }
       const nueva = await registrar(s, 'sp_reglas', {
         cuenta_id: cuenta.id,
         vigente_desde: body.vigente_desde,
-        regla: { resto: r.resto, aseo: r.aseo, fijos: r.fijos, remanente: r.remanente },
+        regla: { resto: r.resto, aseo: r.aseo, fijos: r.fijos, remanente: r.remanente, ...(Object.keys(componentes).length ? { componentes } : {}) },
         nota: typeof body.nota === 'string' ? body.nota.slice(0, 300) : null,
       }, 'CONFIGURAR');
       return NextResponse.json({ regla: nueva }, { status: 201 });

@@ -13,7 +13,8 @@ import { obtenerStore, sha256, type Store, type Tabla } from './store';
 export type Rol = 'captura' | 'admin';
 
 export interface Sesion {
-  rol: Rol;
+  /** 'publico': sin PIN, solo puede subir lecturas nuevas (arrendataria, propietario, quien sea). */
+  rol: Rol | 'publico' | 'sistema';
   actor: string;
   store: Store;
   userAgent: string | null;
@@ -53,12 +54,26 @@ export function autenticar(request: Request, requiere: Rol): Sesion | NextRespon
   };
 }
 
+/** Sesión sin PIN: solo para subir lecturas de contadores (cualquiera puede hacerlo, con foto). */
+export function sesionPublica(request: Request): Sesion | NextResponse {
+  const store = obtenerStore();
+  if (!store) return error('Falta configurar SUPABASE_SERVICE_ROLE_KEY en el servidor.', 503);
+  const nombre = decodeURIComponent(request.headers.get('x-nombre') ?? '').trim().slice(0, 60);
+  return { rol: 'publico', actor: `público${nombre ? `: ${nombre}` : ''}`, store, userAgent: request.headers.get('user-agent') };
+}
+
+/** Sesión de procesos automáticos (correo entrante). */
+export function sesionSistema(actor: string): Sesion | null {
+  const store = obtenerStore();
+  return store ? { rol: 'sistema', actor, store, userAgent: null } : null;
+}
+
 /** Inserta la fila y deja constancia en la auditoría. */
 export async function registrar<T extends { id: string }>(
   s: Sesion,
   tabla: Tabla,
   fila: Record<string, unknown>,
-  accion: 'CREAR' | 'CORREGIR' | 'CONFIGURAR',
+  accion: 'CREAR' | 'CORREGIR' | 'CONFIGURAR' | 'RECIBIR',
   antes: unknown = null
 ): Promise<T> {
   const nueva = await s.store.insertar<T>(tabla, { ...fila, registrado_por: s.actor });
@@ -81,11 +96,14 @@ const MAX = 8 * 1024 * 1024;
 export async function guardarFoto(s: Sesion, archivo: File, carpeta: string): Promise<{ ruta: string; sha: string }> {
   if (!TIPOS.has(archivo.type)) throw new Error('La foto debe ser JPG, PNG, WebP o PDF.');
   if (archivo.size > MAX) throw new Error('La foto pesa más de 8 MB.');
-  const bytes = Buffer.from(await archivo.arrayBuffer());
-  const ext = archivo.type === 'application/pdf' ? 'pdf' : archivo.type.split('/')[1].replace('jpeg', 'jpg');
+  return guardarBytes(s, Buffer.from(await archivo.arrayBuffer()), archivo.type, carpeta);
+}
+
+export async function guardarBytes(s: Sesion, bytes: Buffer, tipo: string, carpeta: string): Promise<{ ruta: string; sha: string }> {
+  const ext = tipo === 'application/pdf' ? 'pdf' : (tipo.split('/')[1] ?? 'bin').replace('jpeg', 'jpg');
   const sello = new Date().toISOString().replace(/[:.]/g, '-');
   const ruta = `${carpeta}/${sello}-${randomUUID().slice(0, 8)}.${ext}`;
-  await s.store.subir(ruta, bytes, archivo.type);
+  await s.store.subir(ruta, bytes, tipo);
   return { ruta, sha: sha256(bytes) };
 }
 

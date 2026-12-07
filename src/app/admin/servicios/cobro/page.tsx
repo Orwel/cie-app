@@ -73,7 +73,8 @@ function Cobro() {
   if (!arr || !/^\d{4}-\d{2}-01$/.test(periodo)) return <p className="p-6 text-crema">Arrendatario o mes inválido.</p>;
 
   const calculos = calcularMes(datos, periodo).filter((c) => c.partes[arr.id]);
-  const totalMes = calculos.reduce((s, c) => s + (c.partes[arr.id]?.total ?? 0), 0);
+  // Solo suman las cuentas completas: lo pendiente se cobra cuando llegue el dato.
+  const totalMes = calculos.reduce((s, c) => s + (c.completo ? c.partes[arr.id]?.total ?? 0 : 0), 0);
   const incompleto = calculos.some((c) => !c.completo);
   const previo = saldoArrendatario(datos, arr.id, moverPeriodo(periodo, -1));
   const pagosMes = vigentes(datos.pagos).filter((p) => p.arrendatario_id === arr.id && p.periodo === periodo && p.valor > 0);
@@ -85,7 +86,16 @@ function Cobro() {
     const nom = `${EMOJI[c.cuenta.servicio]} ${NOMBRE_SERVICIO[c.cuenta.servicio]}`;
     if (!c.completo) return `${nom}: pendiente (falta el recibo o la lectura)`;
     const aseoTxt = Math.round(p.aseo) ? ` + ${c.regla?.aseo?.[arr.id] ?? 0} % del aseo` : '';
-    return `${nom}: ${fmtN(p.consumo)} ${c.cuenta.unidad} × $ ${fmtN(c.precioUnitario!, 2)}${aseoTxt} = ${fmtCOP(p.total)}`;
+    const compTxt = Object.entries(p.componentes)
+      .filter(([, v]) => Math.round(v))
+      .map(([k, v]) => {
+        const r = c.regla?.componentes?.[k];
+        const pct = r && typeof r === 'object' ? `${r[arr.id] ?? 0} % del ` : '';
+        return ` + ${pct}${k} ${fmtCOP(v)}`;
+      })
+      .join('');
+    const intTxt = p.intereses ? ` + intereses de mora ${fmtCOP(p.intereses)}` : '';
+    return `${nom}: ${fmtN(p.consumo, 1)} ${c.cuenta.unidad} × $ ${fmtN(c.precioUnitario!, 2)}${compTxt}${aseoTxt}${intTxt} = ${fmtCOP(p.total)}`;
   });
   const mensaje = [
     `Hola 👋 Les comparto la cuenta de servicios públicos de ${nombreMes(periodo)} del ${arr.local}:`,
@@ -194,16 +204,25 @@ function Cobro() {
               Math.round(p.aseo) ? `aseo ${fmtCOP(f?.aseo ?? 0)} × ${c.regla?.aseo?.[arr.id] ?? 0}% = ${fmtCOP(p.aseo)}` : '',
               Math.round(p.fijos) ? `cargos fijos ${fmtCOP(p.fijos)}` : '',
               Math.round(p.remanente) ? `ajuste ${fmtCOP(p.remanente)}` : '',
+              ...Object.entries(p.componentes)
+                .filter(([, v]) => Math.round(v))
+                .map(([k, v]) => `${k} ${fmtCOP(c.separados[k] ?? 0)} → ${fmtCOP(v)}`),
+              p.intereses ? `intereses de mora ${fmtCOP(p.intereses)} (${c.intereses?.motivo ?? ''})` : '',
             ].filter(Boolean);
+            const sinPrecio = [
+              ...Object.keys(c.separados),
+              ...(c.intereses ? ['intereses'] : []),
+            ];
             const fechas = f?.periodo_desde && f?.periodo_hasta ? ` del ${f.periodo_desde} al ${f.periodo_hasta}` : '';
             const explicacion = !f
               ? 'Falta el recibo de este mes.'
-              : `Recibo${fechas}: ${fmtCOP(f.valor_total)}, ${fmtN(f.consumo_total)} ${u}. ` +
+              : `Recibo${f.numero_factura ? ` ${f.numero_factura}` : ''}${fechas}: ${fmtCOP(f.valor_total)}, ${fmtN(f.consumo_total)} ${u}. ` +
+                (sinPrecio.length ? `Precio por ${u} sin ${sinPrecio.join(' ni ')}: ${fmtCOP(c.base)} ÷ ${fmtN(f.consumo_total)} ${u}. ` : '') +
                 (c.regla?.resto === arr.id && c.lineas.length
-                  ? `Consumo = ${fmtN(f.consumo_total)} ${u} del recibo − ${fmtN(c.consumoSubmedidores)} ${u} del contador del propietario.`
+                  ? `Consumo = ${fmtN(f.consumo_total)} ${u} del recibo − ${fmtN(c.consumoSubmedidores, 1)} ${u} del contador del propietario.${l?.detalle ? ` Contador del propietario: ${l.detalle}.` : ''}`
                   : c.regla?.resto === arr.id
                     ? 'Cuenta del local: todo el consumo.'
-                    : `Consumo según el contador ${l?.submedidor.serial ?? 'interno'}.`) +
+                    : `Consumo según el contador ${l?.submedidor.serial ?? 'interno'}${l?.detalle ? `: ${l.detalle}` : ''}.`) +
                 (extra.length ? ` Más ${extra.join(', ')}.` : '');
             return (
               <tbody key={c.cuenta.id} className="break-inside-avoid border-b border-black/15 [&_td]:align-top">

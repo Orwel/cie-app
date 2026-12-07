@@ -4,7 +4,8 @@
 
 | Ruta | Quién | Qué hace |
 | --- | --- | --- |
-| `/servicios` | Álvaro (celular, PIN de captura) | Por cada cuenta: foto y datos de la factura, foto y lectura de cada submedidor. |
+| `/servicios` sin PIN | Cualquiera (arrendataria: luz del local; propietario: agua) | Foto y lectura de un contador. No muestra valores en pesos. |
+| `/servicios` con PIN | Álvaro (celular, PIN de captura) | Por cada cuenta: foto y datos de la factura, foto y lectura de cada submedidor. |
 | `/admin/servicios` | Propietario (PIN de administración) | Mes con fotos y cálculo, saldo y pagos, historial y auditoría, reglas de reparto y submedidores. |
 | `/admin/servicios/cobro?arrendatario=…&periodo=YYYY-MM-01` | Propietario | Cuenta de cobro imprimible (o PDF) con anexo de fotos. |
 
@@ -22,6 +23,52 @@
 Sin `SUPABASE_SERVICE_ROLE_KEY`, en desarrollo (`npm run dev`) el módulo guarda en
 `.servicios-local/` (fuera de git), con PIN 1234 (captura) y 0000 (admin), y muestra
 un aviso de modo local. En producción sin esa llave responde 503.
+
+## Cobro mensual automático
+
+```
+día ~17  Enel lee su medidor (ciclo 15)  →  la arrendataria sube la foto del submedidor 23016595
+         y el propietario la del contador AWA en cielocanto.com/servicios (sin PIN)
+días después  Enel / Acueducto mandan la factura virtual al Hotmail del propietario
+         →  regla de Outlook la reenvía a la dirección de Postmark Inbound
+         →  Postmark hace POST a /api/servicios/correo?clave=…  →  la app lee el PDF y registra la factura
+admin    /admin/servicios muestra el mes calculado; /admin/servicios/cobro arma la cuenta y el WhatsApp
+```
+
+- **Lector de facturas** (`src/lib/servicios/lector-factura.ts`, sin IA): reconoce Enel 0521937-7,
+  Acueducto 11527301 y Vanti 64211690 por el texto del PDF y saca número, periodo, consumo,
+  valor del periodo, total a pagar, saldo anterior, acueducto, alcantarillado, intereses de mora y
+  financiación. Probado con los PDF reales de 2026. En Enel el valor del mes es
+  total a pagar − saldo anterior (así cuadran los meses con saldo a favor o reliquidación).
+- **Correo** (`/api/servicios/correo`): acepta el JSON de Postmark Inbound (adjuntos PDF o ZIP de
+  factura electrónica) o un enlace directo al PDF en un dominio de la empresa. Nunca entra con
+  usuario y contraseña a los portales. Cada correo queda en la auditoría (acción RECIBIR).
+  Si una factura ya está (mismo número) no hace nada; si en el mes hay una digitada a mano sin
+  número, la reemplaza con una corrección.
+- **Subir PDF** (`/admin/servicios`, botón «Subir PDF de factura»): el mismo lector, por si un correo no llega.
+- **Lecturas con fecha**: cada lectura guarda el día de la foto. Si la factura trae periodo, el consumo
+  del submedidor es la lectura al cierre del periodo menos la del día anterior a su inicio,
+  interpolando por días entre fotos separadas máximo 40 días. Si no hay fotos cerca, el mes queda
+  pendiente en vez de cobrar un número estimado.
+- **Reglas** (cláusula novena, migración 004): luz → el local paga su submedidor al precio
+  factura ÷ kWh, aseo 50/50; agua → el propietario paga sus m³ (AWA), el local el resto, acueducto por
+  m³ al precio de la factura, alcantarillado 50/50; gas → 100 % del local, sin la financiación.
+  Intereses de mora: a cargo de quien pagó tarde la factura anterior (pago «Pagó la factura completa»
+  con fecha posterior al pago oportuno); si no hay registro, del propietario. Se puede fijar a mano.
+
+### Puesta en marcha del correo (una sola vez)
+
+1. Correr `supabase/migrations/004_servicios_facturas_automaticas.sql`.
+2. Inscribir las cuentas en factura virtual: Enel (enel.com.co → Factura Virtual) y Acueducto
+   (Oficina Virtual) con el correo del propietario.
+3. Crear un servidor en Postmark (plan gratuito) y en *Inbound* poner como webhook
+   `https://cielocanto.com/api/servicios/correo?clave=<SERVICIOS_CLAVE_CORREO>`.
+4. Variable en Vercel: `SERVICIOS_CLAVE_CORREO` (larga y aleatoria). Opcional:
+   `SERVICIOS_HOSTS_FACTURA` (dominios extra de donde se permite descargar el PDF por enlace).
+5. En Outlook (Hotmail): regla «de Enel o del Acueducto → reenviar a» la dirección inbound de Postmark.
+
+Por qué no un robot que descargue el recibo: la «Factura exprés» de Enel tiene reCAPTCHA y no trae el
+detalle, y el Acueducto solo da la factura con inicio de sesión. El correo es la vía estable.
 
 ## Cálculo (sin IA, `src/lib/servicios/calculo.ts`)
 

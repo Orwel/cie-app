@@ -2,7 +2,13 @@
  * Cálculo de servicios públicos: aritmética simple y determinista, sin IA.
  *
  * Por cuenta y mes:
- *   base        = valor total − aseo − cargos fijos
+ *   consumo     = lectura al final del periodo de la factura − lectura del día
+ *                 anterior a su inicio (si la factura trae fechas; las lecturas se
+ *                 interpolan por días entre las fotos más cercanas). Si no trae
+ *                 fechas: lectura actual − lectura anterior del mes.
+ *   separados   = componentes con regla propia (alcantarillado 50/50, financiación…)
+ *   intereses   = a cargo de quien pagó tarde la factura anterior
+ *   base        = valor total − aseo − cargos fijos − separados − intereses
  *   precio      = valor unitario de la factura, o base ÷ consumo de la factura
  *   consumo     = lectura actual − lectura anterior (por submedidor)
  *   valor       = consumo × precio (submedidores de arrendatarios)
@@ -89,6 +95,97 @@ export function reglaVigente(datos: Datos, cuentaId: string, periodo: string): R
 }
 
 // ---------------------------------------------------------------------------
+// Lecturas con fecha: el consumo de cualquier periodo se interpola por días
+// ---------------------------------------------------------------------------
+const DIA = 86_400_000;
+
+/** Fecha en Bogotá (UTC−5) de una marca de tiempo ISO. */
+export function fechaBogota(iso: string): string {
+  return new Date(new Date(iso).getTime() - 5 * 3_600_000).toISOString().slice(0, 10);
+}
+
+export function fechaDeLectura(l: Lectura): string {
+  return l.fecha_lectura || (l.foto_tomada_en ? fechaBogota(l.foto_tomada_en) : fechaBogota(l.registrado_en));
+}
+
+export const diaAntes = (f: string) => new Date(Date.parse(f) - DIA).toISOString().slice(0, 10);
+const diasEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DIA);
+
+export interface PuntoLectura {
+  fecha: string;
+  valor: number;
+  lectura: Lectura | null; // null = lectura inicial del submedidor
+}
+
+/** Lecturas conocidas de un submedidor, por fecha (la inicial incluida). Una por día: la última registrada. */
+export function puntosSubmedidor(datos: Datos, sub: Submedidor): PuntoLectura[] {
+  const porDia = new Map<string, PuntoLectura & { en: string }>();
+  if (sub.lectura_inicial !== null && sub.lectura_inicial !== undefined && sub.lectura_inicial_fecha) {
+    porDia.set(sub.lectura_inicial_fecha, { fecha: sub.lectura_inicial_fecha, valor: num(sub.lectura_inicial), lectura: null, en: '' });
+  }
+  for (const l of vigentes(datos.lecturas)) {
+    if (l.submedidor_id !== sub.id) continue;
+    const fecha = fechaDeLectura(l);
+    const previo = porDia.get(fecha);
+    if (!previo || l.registrado_en >= previo.en) porDia.set(fecha, { fecha, valor: num(l.lectura_actual), lectura: l, en: l.registrado_en });
+  }
+  return Array.from(porDia.values())
+    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    .map(({ en: _en, ...p }) => p);
+}
+
+export interface LecturaEnFecha {
+  valor: number;
+  /** El punto exacto, o los dos entre los que se interpoló. */
+  puntos: PuntoLectura[];
+}
+
+/**
+ * Máximo de días entre dos fotos para interpolar entre ellas. Con fotos mensuales
+ * (hacia el 17) siempre alcanza; con fotos muy separadas el consumo no es parejo
+ * y el resultado no sería confiable: el mes queda pendiente de lectura.
+ */
+export const MAX_DIAS_INTERPOLAR = 40;
+
+/** Lectura del contador al final del día `fecha`; interpola entre las dos fotos más cercanas. */
+export function lecturaEnFecha(puntos: PuntoLectura[], fecha: string, maxDias = MAX_DIAS_INTERPOLAR): LecturaEnFecha | null {
+  const exacta = puntos.find((p) => p.fecha === fecha);
+  if (exacta) return { valor: exacta.valor, puntos: [exacta] };
+  const antes = [...puntos].reverse().find((p) => p.fecha < fecha);
+  const despues = puntos.find((p) => p.fecha > fecha);
+  if (!antes || !despues || diasEntre(antes.fecha, despues.fecha) > maxDias) return null;
+  const f = diasEntre(antes.fecha, fecha) / diasEntre(antes.fecha, despues.fecha);
+  return { valor: antes.valor + (despues.valor - antes.valor) * f, puntos: [antes, despues] };
+}
+
+function describirPunto(l: LecturaEnFecha, unidad: string) {
+  if (l.puntos.length === 1) return `${fmtN(l.valor)} ${unidad} (foto de ese día)`;
+  const [a, b] = l.puntos;
+  return `${fmtN(l.valor, 2)} ${unidad} (por días entre ${fmtN(a!.valor)} del ${a!.fecha} y ${fmtN(b!.valor)} del ${b!.fecha})`;
+}
+
+// ---------------------------------------------------------------------------
+// Intereses de mora: los paga quien pagó tarde la factura anterior
+// ---------------------------------------------------------------------------
+export function interesesACargo(datos: Datos, factura: Factura): { quien: string; motivo: string } {
+  if (factura.intereses_a_cargo) return { quien: factura.intereses_a_cargo, motivo: 'asignados por el administrador' };
+  const previas = vigentes(datos.facturas)
+    .filter((f) => f.cuenta_id === factura.cuenta_id && f.periodo < factura.periodo)
+    .sort((a, b) => a.periodo.localeCompare(b.periodo));
+  const prev = previas[previas.length - 1];
+  if (prev) {
+    const pago = vigentes(datos.pagos).find((p) => p.tipo === 'PAGO_FACTURA' && p.factura_id === prev.id && num(p.valor) > 0);
+    if (pago) {
+      if (prev.fecha_vencimiento && pago.fecha > prev.fecha_vencimiento) {
+        return { quien: pago.arrendatario_id, motivo: `la arrendataria pagó la factura anterior el ${pago.fecha}, después del pago oportuno (${prev.fecha_vencimiento})` };
+      }
+      return { quien: PROPIETARIO, motivo: 'la arrendataria pagó a tiempo la factura anterior' };
+    }
+  }
+  return { quien: PROPIETARIO, motivo: 'el propietario pagó la factura anterior' };
+}
+
+// ---------------------------------------------------------------------------
 // Reparto de un valor
 // ---------------------------------------------------------------------------
 /** Devuelve la parte exacta (sin redondear) de cada arrendatario. El resto es del propietario. */
@@ -136,6 +233,8 @@ export interface LineaSubmedidor {
   actual: number | null;
   consumo: number | null;
   valor: number | null;
+  /** Cómo se obtuvo el consumo cuando se usa el periodo de la factura. */
+  detalle: string | null;
 }
 
 export interface ParteArrendatario {
@@ -144,6 +243,9 @@ export interface ParteArrendatario {
   remanente: number;
   fijos: number;
   aseo: number;
+  /** Componentes con regla propia (alcantarillado, financiación…). */
+  componentes: Record<string, number>;
+  intereses: number;
   total: number; // redondeado al peso
 }
 
@@ -162,6 +264,9 @@ export interface CalculoCuenta {
   consumoSubmedidores: number;
   consumoRemanente: number;
   valorRemanente: number;
+  /** Componentes que se repartieron con su propia regla (valor total de cada uno). */
+  separados: Record<string, number>;
+  intereses: { valor: number; quien: string; motivo: string } | null;
   partes: Record<string, ParteArrendatario>;
   propietario: number;
 }
@@ -181,11 +286,38 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
   if (!factura) faltan.push(`Factura de ${cuenta.proveedor}`);
   if (!reglaFila) avisos.push('Sin regla de reparto configurada: el remanente, los fijos y el aseo quedan al propietario.');
 
+  const porFechas = !!(factura?.periodo_desde && factura?.periodo_hasta);
   const lineas: LineaSubmedidor[] = subs.map((s) => {
+    const vacia: LineaSubmedidor = { submedidor: s, lectura: null, anterior: null, anteriorOrigen: null, actual: null, consumo: null, valor: null, detalle: null };
+    if (porFechas) {
+      // El consumo del submedidor en el mismo periodo de la factura.
+      const inicio = diaAntes(factura!.periodo_desde!);
+      const fin = factura!.periodo_hasta!;
+      const pts = puntosSubmedidor(datos, s);
+      const a = lecturaEnFecha(pts, inicio);
+      const b = lecturaEnFecha(pts, fin);
+      if (!a || !b) {
+        const dia = b ? inicio : fin;
+        faltan.push(`Foto de ${s.nombre} del ${dia} (o una antes y otra después, a menos de ${MAX_DIAS_INTERPOLAR} días)`);
+        return vacia;
+      }
+      const consumo = redondear(b.valor - a.valor, 3);
+      if (consumo < 0) avisos.push(`${s.nombre}: la lectura del ${fin} es menor que la del ${inicio}.`);
+      const ultima = b.puntos[b.puntos.length - 1].lectura;
+      return {
+        ...vacia,
+        lectura: ultima,
+        anterior: redondear(a.valor, 3),
+        anteriorOrigen: a.puntos.length === 1 && !a.puntos[0].lectura ? 'INICIAL' : 'HISTORIAL',
+        actual: redondear(b.valor, 3),
+        consumo,
+        detalle: `lectura del ${inicio}: ${describirPunto(a, cuenta.unidad)}; del ${fin}: ${describirPunto(b, cuenta.unidad)}`,
+      };
+    }
     const lectura = lecturaVigente(datos, s.id, periodo);
     if (!lectura) {
       faltan.push(`Lectura de ${s.nombre}`);
-      return { submedidor: s, lectura: null, anterior: null, anteriorOrigen: null, actual: null, consumo: null, valor: null };
+      return vacia;
     }
     // Si el mes anterior se corrigió después, manda la lectura corregida.
     const previa = lecturaAnterior(datos, s, periodo);
@@ -201,7 +333,7 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     const actual = num(lectura.lectura_actual);
     const consumo = redondear(actual - anterior, 3);
     if (consumo < 0) avisos.push(`${s.nombre}: la lectura actual (${actual}) es menor que la anterior (${anterior}).`);
-    return { submedidor: s, lectura, anterior, anteriorOrigen: origen, actual, consumo, valor: null };
+    return { ...vacia, lectura, anterior, anteriorOrigen: origen, actual, consumo };
   });
 
   // A quién le toca el consumo que no mide ningún submedidor (factura − submedidores).
@@ -210,7 +342,7 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     new Set([...(subs.map((s) => s.arrendatario_id).filter(Boolean) as string[]), ...(resto ? [resto] : [])])
   );
   const partes: Record<string, ParteArrendatario> = {};
-  for (const a of arrendatarios) partes[a] = { consumo: 0, valorConsumo: 0, remanente: 0, fijos: 0, aseo: 0, total: 0 };
+  for (const a of arrendatarios) partes[a] = { consumo: 0, valorConsumo: 0, remanente: 0, fijos: 0, aseo: 0, componentes: {}, intereses: 0, total: 0 };
 
   const base: CalculoCuenta = {
     cuenta,
@@ -227,6 +359,8 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     consumoSubmedidores: 0,
     consumoRemanente: 0,
     valorRemanente: 0,
+    separados: {},
+    intereses: null,
     partes,
     propietario: 0,
   };
@@ -236,8 +370,18 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
   const aseo = num(factura.aseo);
   const fijos = num(factura.cargos_fijos);
   const consumoFactura = num(factura.consumo_total);
-  const baseConsumo = total - aseo - fijos;
-  if (baseConsumo < 0) avisos.push('El aseo más los cargos fijos superan el valor total de la factura.');
+  // Componentes con regla propia e intereses salen de la base que se cobra por consumo.
+  const comp = factura.componentes ?? {};
+  const reglaComp = regla.componentes ?? {};
+  const valorIntereses = num(comp.intereses);
+  const separados: Record<string, number> = {};
+  for (const [k, v] of Object.entries(comp)) {
+    if (k !== 'intereses' && reglaComp[k] !== undefined && num(v)) separados[k] = num(v);
+  }
+  const totalSeparados = Object.values(separados).reduce((a, b) => a + b, 0);
+  const baseConsumo = total - aseo - fijos - valorIntereses - totalSeparados;
+  if (baseConsumo < 0) avisos.push('El aseo, los cargos fijos y los componentes separados superan el valor total de la factura.');
+  for (const a of factura.avisos_lector ?? []) avisos.push(`Lector de la factura: ${a}`);
 
   let precio: number | null = null;
   let precioOrigen: CalculoCuenta['precioOrigen'] = null;
@@ -283,11 +427,19 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
   const fij = repartir(fijos, regla.fijos, arrendatarios, consumoPorArr, consumoFactura || consumoSub);
   const ase = repartir(aseo, regla.aseo ?? {}, arrendatarios, consumoPorArr, consumoFactura || consumoSub);
 
+  const porComp = Object.fromEntries(
+    Object.entries(separados).map(([k, v]) => [k, repartir(v, reglaComp[k], arrendatarios, consumoPorArr, consumoFactura || consumoSub)])
+  );
+  const intereses = valorIntereses ? { valor: valorIntereses, ...interesesACargo(datos, factura) } : null;
+
   for (const a of arrendatarios) {
     partes[a].remanente = rem[a];
     partes[a].fijos = fij[a];
     partes[a].aseo = ase[a];
-    partes[a].total = Math.round(partes[a].valorConsumo + rem[a] + fij[a] + ase[a]);
+    partes[a].componentes = Object.fromEntries(Object.keys(separados).map((k) => [k, porComp[k][a] ?? 0]));
+    partes[a].intereses = intereses && intereses.quien === a ? intereses.valor : 0;
+    const sumaComp = Object.values(partes[a].componentes).reduce((x, y) => x + y, 0);
+    partes[a].total = Math.round(partes[a].valorConsumo + rem[a] + fij[a] + ase[a] + sumaComp + partes[a].intereses);
     if (partes[a].total < 0) avisos.push('Una parte quedó negativa: revisa las lecturas y la factura.');
   }
 
@@ -302,6 +454,8 @@ export function calcularCuenta(datos: Datos, cuenta: Cuenta, periodo: string): C
     consumoSubmedidores: consumoSub,
     consumoRemanente: consumoResto,
     valorRemanente,
+    separados,
+    intereses,
     partes,
     propietario: Math.round(total - arrendatarios.reduce((s, a) => s + partes[a].total, 0)),
   };
