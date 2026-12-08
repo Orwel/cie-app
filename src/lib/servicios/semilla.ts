@@ -16,8 +16,8 @@ const REGLAS: Record<number, ReglaReparto> = {
   1: { resto: 'PROPIETARIO', aseo: { [ARR]: 50 }, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO' }, // luz: submedidor = ella
   // agua: submedidor = propietario; acueducto por m³, alcantarillado 50/50 (migración 004)
   2: { resto: ARR, aseo: { [ARR]: 50 }, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO', componentes: { alcantarillado: { [ARR]: 50 } } },
-  // gas: todo del local, menos la financiación de la instalación (migración 004)
-  3: { resto: ARR, aseo: { [ARR]: 50 }, fijos: 'PROPORCIONAL', remanente: 'PROPORCIONAL', componentes: { financiacion: 'PROPIETARIO' } },
+  // gas (Vanti): no se le cobra al local, queda fuera de la cuenta de cobro (migración 004)
+  3: { resto: 'PROPIETARIO', aseo: {}, fijos: 'PROPIETARIO', remanente: 'PROPIETARIO' },
 };
 
 export const SEMILLA: Datos = {

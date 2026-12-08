@@ -9,7 +9,7 @@
 --   * sp_lecturas: fecha de la lectura. Con ella el consumo de cada submedidor se
 --     calcula en el mismo periodo de la factura (interpolando por días entre fotos).
 --   * Reglas nuevas (cláusula novena): agua → alcantarillado 50/50 y acueducto por m³;
---     gas → la financiación de la instalación no se le cobra al local.
+--     gas (Vanti) → no se le cobra al local: sale de la cuenta de cobro.
 -- ============================================================================
 
 alter table public.sp_facturas add column if not exists numero_factura text;
@@ -29,5 +29,5 @@ insert into public.sp_reglas (cuenta_id, vigente_desde, regla, nota, registrado_
    '{"resto":"3d0c3c1e-0000-4000-8000-000000000003","aseo":{"3d0c3c1e-0000-4000-8000-000000000003":50},"fijos":"PROPIETARIO","remanente":"PROPIETARIO","componentes":{"alcantarillado":{"3d0c3c1e-0000-4000-8000-000000000003":50}}}'::jsonb,
    'Cláusula novena: acueducto por m³ al precio de la factura, alcantarillado 50/50', 'migración 004'),
   ('5c000000-0000-4000-8000-000000000003', date '2026-02-01',
-   '{"resto":"3d0c3c1e-0000-4000-8000-000000000003","aseo":{"3d0c3c1e-0000-4000-8000-000000000003":50},"fijos":"PROPORCIONAL","remanente":"PROPORCIONAL","componentes":{"financiacion":"PROPIETARIO"}}'::jsonb,
-   'Gas 100 % del local, sin la financiación de la instalación', 'migración 004');
+   '{"resto":"PROPIETARIO","aseo":{},"fijos":"PROPIETARIO","remanente":"PROPIETARIO"}'::jsonb,
+   'El gas (Vanti) no se cobra al local: queda fuera de la cuenta de cobro', 'migración 004');
